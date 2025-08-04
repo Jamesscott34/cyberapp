@@ -1,0 +1,19 @@
+<resources>
+    <string name="app_name">cyber</string>
+    
+    <!-- File Encryptor Module Strings -->
+    <string name="file_encryptor_title">File Encryptor</string>
+    <string name="file_encryptor_subtitle">Secure AES-256 encryption for your files</string>
+    <string name="select_file_section">Select File</string>
+    <string name="select_file">Choose File</string>
+    <string name="password_section">Password</string>
+    <string name="enter_password">Enter password (min 8 characters)</string>
+    <string name="password_requirements">Password must be at least 8 characters long</string>
+    <string name="encrypt_file">Encrypt</string>
+    <string name="decrypt_file">Decrypt</string>
+    <string name="ready_to_encrypt">Ready to encrypt/decrypt files</string>
+    <string name="security_info_title">Security Information</string>
+    <string name="security_info_text">Files are encrypted using AES-256 with GCM mode for authenticated encryption. Each file uses a unique random IV for maximum security.</string>
+    <string name="encryption_icon">Encryption Icon</string>
+    <string name="info_icon">Information Icon</string>
+</resources>
