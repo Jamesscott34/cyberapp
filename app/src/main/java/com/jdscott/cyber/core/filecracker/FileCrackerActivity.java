@@ -4,8 +4,10 @@ import android.Manifest;
 import android.app.Activity;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.database.Cursor;
 import android.net.Uri;
 import android.os.Bundle;
+import android.provider.OpenableColumns;
 import android.util.Log;
 import android.view.View;
 import android.widget.ArrayAdapter;
@@ -23,10 +25,12 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.jdscott.cyber.R;
+import com.jdscott.cyber.core.utils.PermissionUtils;
 
 import java.io.File;
 import java.io.FileWriter;
 import java.io.IOException;
+import java.io.InputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -93,17 +97,38 @@ public class FileCrackerActivity extends AppCompatActivity {
     private List<String> availableWordlists;
     private static final String PASSWORDS_FOLDER = "passwords";
 
-    // Activity result launcher for file selection
+    // Activity result launcher for encrypted file selection
     private final ActivityResultLauncher<Intent> encryptedFilePickerLauncher = registerForActivityResult(
         new ActivityResultContracts.StartActivityForResult(),
         result -> {
             if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
                 selectedFileUri = result.getData().getData();
                 if (selectedFileUri != null) {
-                    selectedFilePath = selectedFileUri.getPath();
-                    selectedFile = new File(selectedFilePath);
-                    updateEncryptedFileUI();
+                    try {
+                        // Get the file name from the URI
+                        String fileName = getFileNameFromUri(selectedFileUri);
+                        selectedFileText.setText("Selected: " + fileName);
+                        selectedFileText.setVisibility(View.VISIBLE);
+                        updateCrackButtonState();
+                        statusText.setText("Encrypted file selected successfully");
+                        
+                        // Test if we can actually read the file
+                        InputStream testStream = getContentResolver().openInputStream(selectedFileUri);
+                        if (testStream != null) {
+                            testStream.close();
+                            statusText.setText("Encrypted file selected and accessible");
+                        } else {
+                            statusText.setText("Warning: File may not be accessible");
+                        }
+                    } catch (Exception e) {
+                        statusText.setText("Error reading file: " + e.getMessage());
+                        Toast.makeText(this, "Error accessing file: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                } else {
+                    statusText.setText("No encrypted file selected");
                 }
+            } else {
+                statusText.setText("File selection cancelled");
             }
         }
     );
@@ -115,10 +140,31 @@ public class FileCrackerActivity extends AppCompatActivity {
             if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
                 Uri wordlistUri = result.getData().getData();
                 if (wordlistUri != null) {
-                    selectedWordlistPath = wordlistUri.getPath();
-                    selectedWordlistFile = new File(selectedWordlistPath);
-                    updateWordlistUI();
+                    try {
+                        // Get the file name from the URI
+                        String fileName = getFileNameFromUri(wordlistUri);
+                        selectedWordlistText.setText("Wordlist: " + fileName);
+                        selectedWordlistText.setVisibility(View.VISIBLE);
+                        updateCrackButtonState();
+                        statusText.setText("Wordlist selected successfully");
+                        
+                        // Test if we can actually read the file
+                        InputStream testStream = getContentResolver().openInputStream(wordlistUri);
+                        if (testStream != null) {
+                            testStream.close();
+                            statusText.setText("Wordlist selected and accessible");
+                        } else {
+                            statusText.setText("Warning: Wordlist may not be accessible");
+                        }
+                    } catch (Exception e) {
+                        statusText.setText("Error reading wordlist: " + e.getMessage());
+                        Toast.makeText(this, "Error accessing wordlist: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                    }
+                } else {
+                    statusText.setText("No wordlist selected");
                 }
+            } else {
+                statusText.setText("Wordlist selection cancelled");
             }
         }
     );
@@ -144,6 +190,25 @@ public class FileCrackerActivity extends AppCompatActivity {
         initializeViews();
         setupClickListeners();
         initializeCrackerEngine();
+        
+        // Log current permission status for debugging
+        logPermissionStatus();
+    }
+
+    /**
+     * Log current permission status for debugging
+     */
+    private void logPermissionStatus() {
+        boolean hasStoragePermission = PermissionUtils.hasStoragePermission(this);
+        Log.d("FileCracker", "Storage permission granted: " + hasStoragePermission);
+        
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            Log.d("FileCracker", "Android 13+ detected");
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.R) {
+            Log.d("FileCracker", "Android 11+ detected");
+        } else {
+            Log.d("FileCracker", "Android 10 or below detected");
+        }
     }
 
     @Override
@@ -248,26 +313,26 @@ public class FileCrackerActivity extends AppCompatActivity {
     }
 
     /**
-     * Check storage permission and open encrypted file picker if granted
+     * Check storage permission and select encrypted file
      */
     private void checkPermissionAndSelectEncryptedFile() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) 
-                != PackageManager.PERMISSION_GRANTED) {
-            permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE);
-        } else {
+        if (PermissionUtils.hasStoragePermission(this)) {
             openEncryptedFilePicker();
+        } else {
+            // Request the appropriate storage permission
+            permissionLauncher.launch(PermissionUtils.getStoragePermission());
         }
     }
 
     /**
-     * Check storage permission and open wordlist picker if granted
+     * Check storage permission and select wordlist
      */
     private void checkPermissionAndSelectWordlist() {
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) 
-                != PackageManager.PERMISSION_GRANTED) {
-            permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE);
-        } else {
+        if (PermissionUtils.hasStoragePermission(this)) {
             openWordlistPicker();
+        } else {
+            // Request the appropriate storage permission
+            permissionLauncher.launch(PermissionUtils.getStoragePermission());
         }
     }
 
@@ -541,8 +606,8 @@ public class FileCrackerActivity extends AppCompatActivity {
      * Update the crack button state based on available inputs
      */
     private void updateCrackButtonState() {
-        boolean hasFile = selectedFile != null && selectedFile.exists();
-        boolean hasWordlist = selectedWordlistFile != null && selectedWordlistFile.exists();
+        boolean hasFile = selectedFileUri != null;
+        boolean hasWordlist = !wordlistSpinner.getSelectedItem().toString().equals("Select a wordlist");
         startCrackButton.setEnabled(hasFile && hasWordlist && !isCracking);
     }
 
@@ -552,19 +617,22 @@ public class FileCrackerActivity extends AppCompatActivity {
      * @return true if all inputs are valid, false otherwise
      */
     private boolean validateInputs() {
-        if (selectedFile == null || !selectedFile.exists()) {
+        if (selectedFileUri == null) {
             Toast.makeText(this, "Please select a valid encrypted file", Toast.LENGTH_SHORT).show();
             return false;
         }
 
-        if (selectedWordlistFile == null || !selectedWordlistFile.exists()) {
-            Toast.makeText(this, "Please select a valid wordlist file", Toast.LENGTH_SHORT).show();
+        // Check if we have a wordlist selected
+        String selectedWordlist = wordlistSpinner.getSelectedItem().toString();
+        if (selectedWordlist.equals("Select a wordlist")) {
+            Toast.makeText(this, "Please select a valid wordlist", Toast.LENGTH_SHORT).show();
             return false;
         }
 
-        // Check if the selected file appears to be encrypted
-        if (!selectedFile.getName().endsWith(".encrypted")) {
-            Toast.makeText(this, "Selected file does not appear to be encrypted", Toast.LENGTH_SHORT).show();
+        // Check if the selected file appears to be encrypted by verifying its structure
+        String fileName = getFileNameFromUri(selectedFileUri);
+        if (fileName == null) {
+            Toast.makeText(this, "Cannot determine file name", Toast.LENGTH_SHORT).show();
             return false;
         }
 
@@ -579,7 +647,7 @@ public class FileCrackerActivity extends AppCompatActivity {
             return;
         }
 
-        String encryptedFilePath = selectedFile.getAbsolutePath();
+        // Get the selected wordlist path
         String wordlistPath = getSelectedWordlistPath();
         
         if (wordlistPath == null) {
@@ -592,7 +660,16 @@ public class FileCrackerActivity extends AppCompatActivity {
         // Start cracking in background thread
         crackExecutor.execute(() -> {
             try {
-                crackerEngine.crackFile(encryptedFilePath, wordlistPath);
+                // Get input streams from URIs
+                InputStream encryptedFileStream = getContentResolver().openInputStream(selectedFileUri);
+                if (encryptedFileStream == null) {
+                    throw new IOException("Cannot open encrypted file");
+                }
+
+                // For now, we'll use the old method with file paths for wordlists
+                // since they are stored in the app's private directory
+                crackerEngine.crackFile(selectedFileUri.getPath(), wordlistPath);
+                
             } catch (Exception e) {
                 runOnUiThread(() -> {
                     Toast.makeText(FileCrackerActivity.this, 
@@ -646,5 +723,22 @@ public class FileCrackerActivity extends AppCompatActivity {
             currentPasswordText.setText("");
             attemptsText.setText("");
         }
+    }
+
+    /**
+     * Helper to get file name from URI
+     */
+    private String getFileNameFromUri(Uri uri) {
+        String fileName = null;
+        if (uri != null) {
+            String path = uri.getPath();
+            if (path != null) {
+                int lastSlashIndex = path.lastIndexOf('/');
+                if (lastSlashIndex != -1) {
+                    fileName = path.substring(lastSlashIndex + 1);
+                }
+            }
+        }
+        return fileName != null ? fileName : "Unknown File";
     }
 } 

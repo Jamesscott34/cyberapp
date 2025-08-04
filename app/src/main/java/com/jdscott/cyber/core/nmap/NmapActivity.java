@@ -20,6 +20,7 @@ import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
 import com.jdscott.cyber.R;
+import com.jdscott.cyber.core.utils.PermissionUtils;
 
 import java.io.File;
 import java.util.concurrent.ExecutorService;
@@ -190,9 +191,14 @@ public class NmapActivity extends AppCompatActivity {
         }
 
         // Check network permission
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.INTERNET) 
-            != PackageManager.PERMISSION_GRANTED) {
-            showNetworkPermissionExplanationDialog();
+        if (!PermissionUtils.hasNetworkPermission(this)) {
+            PermissionUtils.showPermissionExplanationDialog(
+                this,
+                "Network Permission Required",
+                "This app needs network access to perform network scanning operations. " +
+                "This permission is required to scan IP addresses and detect open ports.",
+                () -> permissionLauncher.launch(Manifest.permission.INTERNET)
+            );
             return;
         }
 
@@ -234,20 +240,7 @@ public class NmapActivity extends AppCompatActivity {
         Toast.makeText(this, "Scan stopped", Toast.LENGTH_SHORT).show();
     }
 
-    /**
-     * Show network permission explanation dialog before requesting permission
-     */
-    private void showNetworkPermissionExplanationDialog() {
-        new AlertDialog.Builder(this)
-            .setTitle("Network Permission Required")
-            .setMessage("This app needs network access to perform network scanning operations. " +
-                       "This permission is required to scan IP addresses and detect open ports.")
-            .setPositiveButton("Grant Permission", (dialog, which) -> {
-                permissionLauncher.launch(Manifest.permission.INTERNET);
-            })
-            .setNegativeButton("Cancel", null)
-            .show();
-    }
+
 
     /**
      * Set the scanning state and update UI accordingly
@@ -259,10 +252,12 @@ public class NmapActivity extends AppCompatActivity {
         progressBar.setVisibility(scanning ? View.VISIBLE : View.GONE);
         
         if (scanning) {
-            statusText.setText("Initializing scan...");
+            statusText.setText("🔍 Scanning network...");
             resultsText.setVisibility(View.GONE);
+            progressBar.setIndeterminate(true);
         } else {
             statusText.setText("Ready to scan");
+            progressBar.setIndeterminate(false);
         }
     }
 

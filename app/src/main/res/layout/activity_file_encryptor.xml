@@ -28,7 +28,7 @@
                 android:background="@drawable/ic_encryption_background"
                 android:contentDescription="@string/encryption_icon"
                 android:src="@drawable/ic_encrypt"
-                android:tint="@color/primary_color" />
+                app:tint="@color/primary_color" />
 
             <TextView
                 android:layout_width="match_parent"
@@ -162,23 +162,10 @@
 
             <com.google.android.material.button.MaterialButton
                 android:id="@+id/encrypt_button"
-                android:layout_width="0dp"
+                android:layout_width="match_parent"
                 android:layout_height="wrap_content"
-                android:layout_marginEnd="8dp"
-                android:layout_weight="1"
                 android:text="@string/encrypt_file"
                 app:icon="@drawable/ic_encrypt"
-                app:iconGravity="textStart" />
-
-            <com.google.android.material.button.MaterialButton
-                android:id="@+id/decrypt_button"
-                style="@style/Widget.Material3.Button.OutlinedButton"
-                android:layout_width="0dp"
-                android:layout_height="wrap_content"
-                android:layout_marginStart="8dp"
-                android:layout_weight="1"
-                android:text="@string/decrypt_file"
-                app:icon="@drawable/ic_decrypt"
                 app:iconGravity="textStart" />
 
         </LinearLayout>
@@ -249,7 +236,7 @@
                         android:layout_height="20dp"
                         android:layout_marginEnd="8dp"
                         android:src="@drawable/ic_info"
-                        android:tint="@color/info_color"
+                        app:tint="@color/info_color"
                         android:contentDescription="@string/info_icon" />
 
                     <TextView

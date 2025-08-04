@@ -8,6 +8,8 @@ import java.io.BufferedReader;
 import java.io.File;
 import java.io.FileReader;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.InputStreamReader;
 import java.security.GeneralSecurityException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -178,6 +180,87 @@ public class CrackerEngine {
     }
 
     /**
+     * Attempt to crack an encrypted file using a dictionary attack with InputStream
+     * 
+     * @param encryptedFileStream input stream of the encrypted file
+     * @param wordlistStream input stream of the wordlist file
+     * @throws IOException if stream operations fail
+     * @throws GeneralSecurityException if cryptographic operations fail
+     */
+    public void crackFileWithStream(InputStream encryptedFileStream, InputStream wordlistStream) 
+            throws IOException, GeneralSecurityException {
+        
+        Log.d(TAG, "Starting dictionary attack with streams");
+
+        // Reset stop flag
+        shouldStop.set(false);
+
+        // Validate inputs
+        if (encryptedFileStream == null) {
+            String error = "Encrypted file stream is null";
+            Log.e(TAG, error);
+            if (progressCallback != null) {
+                progressCallback.onError(error);
+            }
+            return;
+        }
+
+        if (wordlistStream == null) {
+            String error = "Wordlist stream is null";
+            Log.e(TAG, error);
+            if (progressCallback != null) {
+                progressCallback.onError(error);
+            }
+            return;
+        }
+
+        // Read wordlist
+        BufferedReader reader = new BufferedReader(new InputStreamReader(wordlistStream));
+        String password;
+        int attemptCount = 0;
+
+        try {
+            while ((password = reader.readLine()) != null && !shouldStop.get()) {
+                // Skip empty lines
+                password = password.trim();
+                if (password.isEmpty()) {
+                    continue;
+                }
+
+                attemptCount++;
+
+                // Notify progress
+                if (progressCallback != null) {
+                    progressCallback.onAttempt(password, attemptCount);
+                }
+
+                // Try to decrypt with this password
+                if (tryPasswordWithStream(encryptedFileStream, password)) {
+                    Log.i(TAG, "Password found: " + password + " after " + attemptCount + " attempts");
+                    if (progressCallback != null) {
+                        progressCallback.onSuccess(password, attemptCount);
+                    }
+                    return;
+                }
+
+                // Log progress every 100 attempts
+                if (attemptCount % 100 == 0) {
+                    Log.d(TAG, "Tried " + attemptCount + " passwords...");
+                }
+            }
+
+            // If we get here, no password was found
+            Log.w(TAG, "Password not found after " + attemptCount + " attempts");
+            if (progressCallback != null) {
+                progressCallback.onFailure(attemptCount);
+            }
+
+        } finally {
+            reader.close();
+        }
+    }
+
+    /**
      * Try to decrypt the file with a specific password
      * 
      * @param encryptedFilePath path to the encrypted file
@@ -203,6 +286,23 @@ public class CrackerEngine {
         } catch (Exception e) {
             // Decryption failed, this password is incorrect
             Log.d(TAG, "Password '" + password + "' failed: " + e.getMessage());
+            return false;
+        }
+    }
+
+    /**
+     * Try to decrypt the file with a specific password using InputStream
+     * 
+     * @param encryptedFileStream input stream of the encrypted file
+     * @param password the password to try
+     * @return true if the password is correct, false otherwise
+     */
+    private boolean tryPasswordWithStream(InputStream encryptedFileStream, String password) {
+        try {
+            // Test the password without actually decrypting
+            return CryptoUtils.testPassword(encryptedFileStream, password);
+        } catch (Exception e) {
+            Log.d(TAG, "Password test failed for: " + password + " - " + e.getMessage());
             return false;
         }
     }
@@ -238,28 +338,23 @@ public class CrackerEngine {
     }
 
     /**
-     * Validate that a file appears to be encrypted by this toolkit
+     * Validate if a file appears to be encrypted by this utility
      * 
-     * @param filePath path to the file to validate
+     * @param filePath path to the file to check
      * @return true if the file appears to be encrypted, false otherwise
      */
     public boolean isEncryptedFile(String filePath) {
-        File file = new File(filePath);
-        if (!file.exists()) {
+        try {
+            File file = new File(filePath);
+            if (!file.exists() || file.length() < 12) { // Minimum size for IV
+                return false;
+            }
+            
+            // Check if the file has the proper encrypted structure
+            return CryptoUtils.verifyEncryptedFile(filePath);
+            
+        } catch (Exception e) {
             return false;
         }
-
-        // Check file extension
-        String fileName = file.getName();
-        if (!fileName.endsWith(".encrypted")) {
-            return false;
-        }
-
-        // Check file size (encrypted files should have some content)
-        if (file.length() < 100) {
-            return false;
-        }
-
-        return true;
     }
 } 

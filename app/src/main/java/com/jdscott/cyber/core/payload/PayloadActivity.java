@@ -30,6 +30,7 @@ import java.util.List;
  * - ROT13 encoding
  * - Custom key-based obfuscation
  * - Multiple output formats
+ * - OS-specific payload generation (Linux, Windows, Android)
  * - Batch processing support
  *
  * Security Notes:
@@ -48,6 +49,7 @@ public class PayloadActivity extends AppCompatActivity {
     private EditText inputText;
     private EditText keyInput;
     private Spinner operationSpinner;
+    private Spinner osSpinner;
     private Spinner outputFormatSpinner;
     private Button processButton;
     private Button clearButton;
@@ -75,6 +77,7 @@ public class PayloadActivity extends AppCompatActivity {
         inputText = findViewById(R.id.input_text);
         keyInput = findViewById(R.id.key_input);
         operationSpinner = findViewById(R.id.operation_spinner);
+        osSpinner = findViewById(R.id.os_spinner);
         outputFormatSpinner = findViewById(R.id.output_format_spinner);
         processButton = findViewById(R.id.process_button);
         clearButton = findViewById(R.id.clear_button);
@@ -102,9 +105,19 @@ public class PayloadActivity extends AppCompatActivity {
         operations.add("ROT13 Encode");
         operations.add("ROT13 Decode");
         operations.add("Custom Obfuscate");
+        operations.add("Generate Payload");
 
         PayloadSpinnerAdapter operationAdapter = new PayloadSpinnerAdapter(this, operations);
         operationSpinner.setAdapter(operationAdapter);
+
+        // OS spinner
+        List<String> operatingSystems = new ArrayList<>();
+        operatingSystems.add("Linux");
+        operatingSystems.add("Windows");
+        operatingSystems.add("Android");
+
+        PayloadSpinnerAdapter osAdapter = new PayloadSpinnerAdapter(this, operatingSystems);
+        osSpinner.setAdapter(osAdapter);
 
         // Output format spinner
         List<String> formats = new ArrayList<>();
@@ -115,6 +128,9 @@ public class PayloadActivity extends AppCompatActivity {
         formats.add("C Style String");
         formats.add("Python String");
         formats.add("JavaScript String");
+        formats.add("Shell Script");
+        formats.add("Batch File");
+        formats.add("PowerShell");
 
         PayloadSpinnerAdapter formatAdapter = new PayloadSpinnerAdapter(this, formats);
         outputFormatSpinner.setAdapter(formatAdapter);
@@ -143,15 +159,21 @@ public class PayloadActivity extends AppCompatActivity {
         String input = inputText.getText().toString().trim();
         String key = keyInput.getText().toString().trim();
         String operation = operationSpinner.getSelectedItem().toString();
+        String os = osSpinner.getSelectedItem().toString();
         String outputFormat = outputFormatSpinner.getSelectedItem().toString();
 
-        if (TextUtils.isEmpty(input)) {
+        if (TextUtils.isEmpty(input) && !operation.equals("Generate Payload")) {
             Toast.makeText(this, "Please enter input text", Toast.LENGTH_SHORT).show();
             return;
         }
 
         try {
-            String result = payloadProcessor.processPayload(input, key, operation, outputFormat);
+            String result;
+            if (operation.equals("Generate Payload")) {
+                result = payloadProcessor.generatePayload(input, key, os, outputFormat);
+            } else {
+                result = payloadProcessor.processPayload(input, key, operation, outputFormat);
+            }
             outputText.setText(result);
             statusText.setText("Payload processed successfully");
             statusText.setVisibility(View.VISIBLE);

@@ -142,7 +142,7 @@ public class NmapScanner {
      */
     private void scanSubnet(String subnet) throws Exception {
         if (progressCallback != null) {
-            progressCallback.onProgress("Scanning subnet: " + subnet, 0);
+            progressCallback.onProgress("🔍 Starting subnet scan: " + subnet, 0);
         }
 
         // Parse subnet
@@ -169,14 +169,20 @@ public class NmapScanner {
             }
 
             if (progressCallback != null) {
-                progressCallback.onProgress("Scanning " + host + " (" + (completed + 1) + "/" + hosts.size() + ")", 
-                    (completed * 100) / hosts.size());
+                int progress = (completed * 100) / hosts.size();
+                progressCallback.onProgress("📍 Scanning " + host + " (" + (completed + 1) + "/" + hosts.size() + ") - " + progress + "%", progress);
             }
 
             if (isHostReachable(host)) {
+                if (progressCallback != null) {
+                    progressCallback.onProgress("🔓 " + host + " is reachable, scanning ports...", (completed * 100) / hosts.size());
+                }
                 List<PortResult> openPorts = scanPorts(host, COMMON_PORTS);
                 results.add(new HostResult(host, true, openPorts));
             } else {
+                if (progressCallback != null) {
+                    progressCallback.onProgress("❌ " + host + " is unreachable", (completed * 100) / hosts.size());
+                }
                 results.add(new HostResult(host, false, new ArrayList<>()));
             }
 
@@ -191,10 +197,12 @@ public class NmapScanner {
         }
 
         // Generate subnet results
+        if (progressCallback != null) {
+            progressCallback.onProgress("📊 Generating detailed results...", 100);
+        }
         String resultsText = generateSubnetResults(subnet, results);
         
         if (progressCallback != null) {
-            progressCallback.onProgress("Subnet scan completed", 100);
             progressCallback.onComplete(resultsText);
         }
     }
@@ -334,30 +342,72 @@ public class NmapScanner {
      */
     private String generateSubnetResults(String subnet, List<HostResult> hosts) {
         StringBuilder results = new StringBuilder();
-        results.append("Subnet Scan Results for ").append(subnet).append("\n\n");
+        results.append("🌐 Network Scan Results\n");
+        results.append("═══════════════════════════\n");
+        results.append("Target: ").append(subnet).append("\n");
+        results.append("Scan completed: ").append(java.time.LocalDateTime.now()).append("\n\n");
         
         int reachableHosts = 0;
         int totalOpenPorts = 0;
         
+        // Group results by reachable and unreachable hosts
+        List<HostResult> reachableHostsList = new ArrayList<>();
+        List<String> unreachableHosts = new ArrayList<>();
+        
         for (HostResult host : hosts) {
             if (host.isReachable) {
+                reachableHostsList.add(host);
                 reachableHosts++;
-                results.append("Host ").append(host.ip).append(" - REACHABLE\n");
+            } else {
+                unreachableHosts.add(host.ip);
+            }
+        }
+        
+        // Show reachable hosts with detailed port information
+        if (!reachableHostsList.isEmpty()) {
+            results.append("✅ REACHABLE HOSTS:\n");
+            results.append("─────────────────────\n");
+            
+            for (HostResult host : reachableHostsList) {
+                results.append("📍 ").append(host.ip).append("\n");
                 
-                for (PortResult port : host.openPorts) {
-                    if (port.isOpen) {
-                        totalOpenPorts++;
-                        results.append("  Port ").append(port.port).append(" (").append(port.service).append(") - OPEN\n");
+                if (!host.openPorts.isEmpty()) {
+                    results.append("   🔓 Open ports:\n");
+                    for (PortResult port : host.openPorts) {
+                        if (port.isOpen) {
+                            results.append("   • Port ").append(port.port)
+                                  .append(" (").append(port.service).append(")\n");
+                            if (port.banner != null && !port.banner.isEmpty()) {
+                                results.append("     📋 Banner: ").append(port.banner).append("\n");
+                            }
+                            totalOpenPorts++;
+                        }
                     }
+                } else {
+                    results.append("   🔒 No open ports found\n");
                 }
                 results.append("\n");
             }
         }
         
-        results.append("Summary:\n");
+        // Show unreachable hosts
+        if (!unreachableHosts.isEmpty()) {
+            results.append("❌ UNREACHABLE HOSTS:\n");
+            results.append("─────────────────────\n");
+            for (String ip : unreachableHosts) {
+                results.append("• ").append(ip).append("\n");
+            }
+            results.append("\n");
+        }
+        
+        // Summary
+        results.append("📊 SUMMARY:\n");
+        results.append("═══════════════════════════\n");
         results.append("• Total hosts scanned: ").append(hosts.size()).append("\n");
         results.append("• Reachable hosts: ").append(reachableHosts).append("\n");
-        results.append("• Total open ports found: ").append(totalOpenPorts).append("\n");
+        results.append("• Unreachable hosts: ").append(unreachableHosts.size()).append("\n");
+        results.append("• Total open ports: ").append(totalOpenPorts).append("\n");
+        results.append("• Scan completed successfully ✅\n");
         
         return results.toString();
     }

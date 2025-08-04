@@ -4,8 +4,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.charset.StandardCharsets;
-import java.security.InvalidKeyException;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
@@ -14,7 +14,6 @@ import java.util.Arrays;
 import javax.crypto.Cipher;
 import javax.crypto.CipherInputStream;
 import javax.crypto.CipherOutputStream;
-import javax.crypto.NoSuchPaddingException;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
@@ -127,6 +126,68 @@ public class CryptoUtils {
     }
 
     /**
+     * Encrypt a file from input stream to output file using AES-256 with GCM mode
+     * 
+     * @param inputStream input stream to encrypt
+     * @param outputFile output file to write encrypted data
+     * @param password password to derive the encryption key
+     * @throws Exception if encryption fails
+     */
+    public static void encryptStream(InputStream inputStream, File outputFile, String password) throws Exception {
+        // Validate inputs
+        if (inputStream == null) {
+            throw new IllegalArgumentException("Input stream cannot be null");
+        }
+        
+        if (outputFile == null) {
+            throw new IllegalArgumentException("Output file cannot be null");
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            throw new IllegalArgumentException("Password cannot be null or empty");
+        }
+
+        // Create parent directories if they don't exist
+        File parentDir = outputFile.getParentFile();
+        if (parentDir != null && !parentDir.exists()) {
+            if (!parentDir.mkdirs()) {
+                throw new IOException("Failed to create output directory: " + parentDir.getAbsolutePath());
+            }
+        }
+
+        // Generate encryption key from password
+        SecretKey secretKey = deriveKeyFromPassword(password);
+        
+        // Generate random IV
+        byte[] iv = generateRandomIV();
+        
+        // Initialize cipher
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey, gcmSpec);
+        
+        // Write IV to output file first
+        try (FileOutputStream fos = new FileOutputStream(outputFile)) {
+            fos.write(iv);
+            
+            // Create cipher output stream
+            CipherOutputStream cos = new CipherOutputStream(fos, cipher);
+            
+            // Copy data from input stream to cipher output stream
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int bytesRead;
+            while ((bytesRead = inputStream.read(buffer)) != -1) {
+                cos.write(buffer, 0, bytesRead);
+            }
+            
+            // Important: Close the cipher output stream to finalize encryption
+            cos.close();
+        }
+        
+        inputStream.close();
+    }
+
+    /**
      * Decrypt a file using AES-256 with GCM mode
      * 
      * @param inputFilePath path to the encrypted file
@@ -209,6 +270,153 @@ public class CryptoUtils {
     }
 
     /**
+     * Decrypt a file from input stream to output file using AES-256 with GCM mode
+     * 
+     * @param inputStream input stream to decrypt
+     * @param outputFile output file to write decrypted data
+     * @param password password to derive the decryption key
+     * @throws Exception if decryption fails
+     */
+    public static void decryptStream(InputStream inputStream, File outputFile, String password) throws Exception {
+        // Validate inputs
+        if (inputStream == null) {
+            throw new IllegalArgumentException("Input stream cannot be null");
+        }
+        
+        if (outputFile == null) {
+            throw new IllegalArgumentException("Output file cannot be null");
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            throw new IllegalArgumentException("Password cannot be null or empty");
+        }
+
+        // Create parent directories if they don't exist
+        File parentDir = outputFile.getParentFile();
+        if (parentDir != null && !parentDir.exists()) {
+            if (!parentDir.mkdirs()) {
+                throw new IOException("Failed to create output directory: " + parentDir.getAbsolutePath());
+            }
+        }
+
+        // Generate decryption key from password
+        SecretKey secretKey = deriveKeyFromPassword(password);
+
+        // Read IV from the beginning of the encrypted file
+        byte[] iv = new byte[IV_SIZE];
+        int bytesRead = inputStream.read(iv);
+        if (bytesRead != IV_SIZE) {
+            throw new IllegalArgumentException("Invalid encrypted file format - cannot read IV");
+        }
+
+        // Initialize cipher for decryption
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec);
+
+        // Decrypt file content
+        try (FileOutputStream fos = new FileOutputStream(outputFile)) {
+            // Create cipher input stream
+            CipherInputStream cis = new CipherInputStream(inputStream, cipher);
+            
+            // Copy data from cipher input stream to output file
+            byte[] buffer = new byte[BUFFER_SIZE];
+            while ((bytesRead = cis.read(buffer)) != -1) {
+                fos.write(buffer, 0, bytesRead);
+            }
+        }
+    }
+
+    /**
+     * Test if a password can decrypt a file without saving the result
+     * 
+     * @param inputStream input stream of the encrypted file
+     * @param password password to test
+     * @return true if the password is correct, false otherwise
+     * @throws Exception if there's an error reading the file
+     */
+    public static boolean testPassword(InputStream inputStream, String password) throws Exception {
+        // Validate inputs
+        if (inputStream == null) {
+            throw new IllegalArgumentException("Input stream cannot be null");
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            throw new IllegalArgumentException("Password cannot be null or empty");
+        }
+
+        // Generate decryption key from password
+        SecretKey secretKey = deriveKeyFromPassword(password);
+
+        // Read IV from the beginning of the encrypted file
+        byte[] iv = new byte[IV_SIZE];
+        int bytesRead = inputStream.read(iv);
+        if (bytesRead != IV_SIZE) {
+            throw new IllegalArgumentException("Invalid encrypted file format - cannot read IV");
+        }
+
+        // Initialize cipher for decryption
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec);
+
+        // Try to decrypt a small portion to test the password
+        try (CipherInputStream cis = new CipherInputStream(inputStream, cipher)) {
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int totalBytesRead = 0;
+            
+            // Read a small amount to test if decryption works
+            while ((bytesRead = cis.read(buffer)) != -1) {
+                totalBytesRead += bytesRead;
+                // If we can read at least some data, the password is likely correct
+                if (totalBytesRead > 0) {
+                    return true;
+                }
+            }
+            
+            // If we get here, the password was correct but the file was empty
+            return true;
+        } catch (Exception e) {
+            // If decryption fails, the password is incorrect
+            return false;
+        }
+    }
+
+    /**
+     * Verify that a file is properly encrypted by checking its structure
+     * 
+     * @param filePath path to the file to verify
+     * @return true if the file appears to be properly encrypted, false otherwise
+     */
+    public static boolean verifyEncryptedFile(String filePath) {
+        try {
+            File file = new File(filePath);
+            if (!file.exists() || file.length() < IV_SIZE + 16) { // IV + minimum encrypted data
+                return false;
+            }
+            
+            // Try to read the IV (first 12 bytes)
+            try (FileInputStream fis = new FileInputStream(file)) {
+                byte[] iv = new byte[IV_SIZE];
+                int bytesRead = fis.read(iv);
+                if (bytesRead != IV_SIZE) {
+                    return false;
+                }
+                
+                // Check if the file contains more data after the IV
+                if (file.length() <= IV_SIZE) {
+                    return false;
+                }
+                
+                return true;
+            }
+            
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
      * Derive a 256-bit AES key from a password using SHA-256
      * 
      * @param password the password to derive the key from
@@ -249,8 +457,8 @@ public class CryptoUtils {
         String fileName = inputFile.getName();
         String parentPath = inputFile.getParent();
         
-        // Add .encrypted extension
-        String encryptedFileName = fileName + ".encrypted";
+        // Keep original filename (no .encrypted extension)
+        String encryptedFileName = fileName;
         
         if (parentPath != null) {
             return parentPath + File.separator + encryptedFileName;
@@ -298,8 +506,8 @@ public class CryptoUtils {
                 return false;
             }
             
-            // Check if file has .encrypted extension
-            return file.getName().endsWith(".encrypted");
+            // Use the verification method to check if it's properly encrypted
+            return verifyEncryptedFile(filePath);
             
         } catch (Exception e) {
             return false;

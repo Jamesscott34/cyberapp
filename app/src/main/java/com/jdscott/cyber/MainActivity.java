@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity;
 
 import com.jdscott.cyber.core.fileencryptor.FileEncryptorActivity;
 import com.jdscott.cyber.core.filecracker.FileCrackerActivity;
+import com.jdscott.cyber.core.filecracker.PasswordManagerActivity;
 import com.jdscott.cyber.core.nmap.NmapActivity;
 import com.jdscott.cyber.core.payload.PayloadActivity;
 
@@ -55,6 +56,11 @@ public class MainActivity extends AppCompatActivity {
         if (payloadButton != null) {
             payloadButton.setOnClickListener(v -> launchPayload());
         }
+
+        Button passwordManagerButton = findViewById(R.id.password_manager_button);
+        if (passwordManagerButton != null) {
+            passwordManagerButton.setOnClickListener(v -> launchPasswordManager());
+        }
     }
 
     /**
@@ -86,6 +92,14 @@ public class MainActivity extends AppCompatActivity {
      */
     private void launchPayload() {
         Intent intent = new Intent(this, PayloadActivity.class);
+        startActivity(intent);
+    }
+
+    /**
+     * Launch the Password Manager module
+     */
+    private void launchPasswordManager() {
+        Intent intent = new Intent(this, PasswordManagerActivity.class);
         startActivity(intent);
     }
 } 

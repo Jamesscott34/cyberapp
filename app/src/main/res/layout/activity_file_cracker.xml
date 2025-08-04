@@ -28,7 +28,7 @@
                 android:background="@drawable/ic_cracking_background"
                 android:contentDescription="@string/cracking_icon"
                 android:src="@drawable/ic_crack"
-                android:tint="@color/primary_color" />
+                app:tint="@color/primary_color" />
 
             <TextView
                 android:layout_width="match_parent"
@@ -362,7 +362,7 @@
                         android:layout_height="20dp"
                         android:layout_marginEnd="8dp"
                         android:src="@drawable/ic_stats"
-                        android:tint="@color/info_color"
+                        app:tint="@color/info_color"
                         android:contentDescription="@string/stats_icon" />
 
                     <TextView
@@ -413,7 +413,7 @@
                         android:layout_height="20dp"
                         android:layout_marginEnd="8dp"
                         android:src="@drawable/ic_warning"
-                        android:tint="@color/warning_color"
+                        app:tint="@color/warning_color"
                         android:contentDescription="@string/warning_icon" />
 
                     <TextView

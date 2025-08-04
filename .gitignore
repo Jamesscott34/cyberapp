@@ -13,3 +13,8 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Additional files to ignore
+jsscott
+local.properties
+app/release/
