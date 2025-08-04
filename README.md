@@ -10,15 +10,20 @@ cyber/
 │   ├── src/main/
 │   │   ├── java/com/jdscott/cyber/
 │   │   │   ├── core/                    # Module-specific code
-│   │   │   │   └── fileencryptor/       # File Encryptor module
-│   │   │   │       ├── FileEncryptorActivity.java
-│   │   │   │       └── CryptoUtils.java
+│   │   │   │   ├── fileencryptor/       # File Encryptor module
+│   │   │   │   │   ├── FileEncryptorActivity.java
+│   │   │   │   │   └── CryptoUtils.java
+│   │   │   │   └── filecracker/         # File Cracker module
+│   │   │   │       ├── FileCrackerActivity.java
+│   │   │   │       └── CrackerEngine.java
 │   │   │   └── MainActivity.java        # App entry point
 │   │   ├── res/
 │   │   │   ├── layout/
 │   │   │   │   ├── activity_main.xml
-│   │   │   │   └── fileencryptor/
-│   │   │   │       └── activity_file_encryptor.xml
+│   │   │   │   ├── fileencryptor/
+│   │   │   │   │   └── activity_file_encryptor.xml
+│   │   │   │   └── filecracker/
+│   │   │   │       └── activity_file_cracker.xml
 │   │   │   ├── drawable/                # Icons and graphics
 │   │   │   ├── values/
 │   │   │   │   ├── colors.xml
@@ -26,146 +31,56 @@ cyber/
 │   │   │   └── xml/                     # Backup rules
 │   │   └── AndroidManifest.xml
 │   └── build.gradle.kts
+├── docs/                                # Comprehensive documentation
+│   ├── README.md                        # Documentation index
+│   └── modules/
+│       ├── file-encryptor.md            # File Encryptor guide
+│       └── file-cracker.md              # File Cracker guide
 ├── gradle/
 └── README.md
 ```
 
-## 🔐 Module 1: File Encryptor
+## 🔐 Available Modules
 
-### Overview
-The File Encryptor module provides secure AES-256 encryption and decryption for files using authenticated encryption (AES/GCM/NoPadding).
+### Module 1: File Encryptor
+- **Purpose**: Secure AES-256 encryption for files
+- **Features**: Military-grade encryption, authenticated encryption, large file support
+- **Status**: ✅ Complete (v1.0)
+- **Documentation**: [📖 File Encryptor Guide](docs/modules/file-encryptor.md)
 
-### Features
-- **AES-256 Encryption**: Military-grade encryption with GCM mode
-- **Authenticated Encryption**: Prevents tampering and ensures integrity
-- **Secure Key Derivation**: SHA-256 based password-to-key conversion
+### Module 2: File Cracker
+- **Purpose**: Dictionary attack tool for encrypted files
+- **Features**: Dictionary attacks, wordlist support, real-time progress
+- **Status**: ✅ Complete (v1.0)
+- **Documentation**: [📖 File Cracker Guide](docs/modules/file-cracker.md)
+
+## 📚 Documentation
+
+### Comprehensive Guides
+- **[📖 Documentation Index](docs/README.md)** - Complete documentation structure
+- **[🔐 File Encryptor Guide](docs/modules/file-encryptor.md)** - Detailed encryption module documentation
+- **[🔓 File Cracker Guide](docs/modules/file-cracker.md)** - Dictionary attack module documentation
+
+### Quick Start
+1. **Installation**: Build and install the APK on your Android device
+2. **Permissions**: Grant storage permissions when prompted
+3. **Usage**: Select a module from the main screen
+4. **Security**: Follow the security guidelines in each module
+
+## 🛡️ Security Features
+
+### File Encryptor
+- **AES-256/GCM**: Military-grade authenticated encryption
+- **Secure Key Derivation**: SHA-256 password hashing
+- **Random IV**: Cryptographically secure initialization vectors
+- **File Integrity**: GCM authentication prevents tampering
 - **Large File Support**: Streaming encryption for files of any size
-- **Modern UI**: Material Design 3 interface with progress indication
-- **Error Handling**: Comprehensive validation and user feedback
 
-### Security Implementation
-
-#### Encryption Process
-1. **Password Hashing**: User password is hashed using SHA-256
-2. **Key Generation**: 256-bit AES key derived from hashed password
-3. **IV Generation**: Cryptographically secure random 12-byte IV
-4. **GCM Mode**: Authenticated encryption with 128-bit authentication tag
-5. **File Structure**: `[IV (12 bytes)] + [Encrypted Data] + [Auth Tag (16 bytes)]`
-
-#### Technical Specifications
-- **Algorithm**: AES-256/GCM/NoPadding
-- **Key Size**: 256 bits
-- **IV Size**: 12 bytes (96 bits)
-- **Authentication Tag**: 128 bits
-- **Buffer Size**: 8KB for streaming operations
-
-### File Structure
-
-#### Java Classes
-- **`FileEncryptorActivity.java`**: Main UI controller with comprehensive JavaDocs
-- **`CryptoUtils.java`**: Core encryption/decryption logic with security features
-
-#### Layout Files
-- **`activity_file_encryptor.xml`**: Modern Material Design 3 interface
-- **`activity_main.xml`**: Simple launcher interface
-
-#### Resources
-- **Icons**: Custom vector drawables for encryption, files, and UI elements
-- **Colors**: Consistent color scheme with primary blue theme
-- **Strings**: Localized text resources for all UI elements
-
-### Permissions Required
-```xml
-<uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" />
-<uses-permission android:name="android.permission.WRITE_EXTERNAL_STORAGE" 
-    android:maxSdkVersion="28" />
-```
-
-### Usage Instructions
-
-1. **Launch App**: Open Cyber Toolkit from launcher
-2. **Select Module**: Tap "File Encryptor" button
-3. **Choose File**: Select file to encrypt/decrypt
-4. **Enter Password**: Provide strong password (min 8 characters)
-5. **Encrypt/Decrypt**: Tap appropriate action button
-6. **Monitor Progress**: Watch progress bar and status updates
-
-### Security Considerations
-
-#### Best Practices Implemented
-- ✅ **Authenticated Encryption**: GCM mode prevents tampering
-- ✅ **Secure Random IV**: Each file gets unique random IV
-- ✅ **Password Validation**: Minimum 8-character requirement
-- ✅ **Input Validation**: Comprehensive file and input checking
-- ✅ **Error Handling**: Secure error messages without information leakage
-- ✅ **Memory Management**: Streaming operations for large files
-
-#### Security Features
-- **No Cloud Dependencies**: All operations performed locally
-- **Offline Capable**: Works without internet connection
-- **File Integrity**: GCM authentication prevents file corruption
-- **Password Strength**: Enforced minimum password length
-- **Secure Storage**: Encrypted files stored with .encrypted extension
-
-### Code Quality
-
-#### Documentation Standards
-- **Class-level JavaDocs**: Comprehensive documentation for all classes
-- **Method-level JavaDocs**: Detailed parameter and return value documentation
-- **Inline Comments**: Explanatory comments for complex logic
-- **Security Comments**: Clear documentation of security measures
-
-#### Code Organization
-- **Clean Architecture**: Separation of UI, business logic, and utilities
-- **Modular Design**: Each module isolated in dedicated package
-- **Consistent Naming**: Clear, descriptive variable and method names
-- **Error Handling**: Comprehensive exception handling and user feedback
-
-### Dependencies
-
-#### Core Dependencies
-```kotlin
-implementation("androidx.appcompat:appcompat:1.6.1")
-implementation("com.google.android.material:material:1.11.0")
-implementation("androidx.constraintlayout:constraintlayout:2.1.4")
-```
-
-#### Security Dependencies
-- **Java Cryptography**: Built-in Java security APIs
-- **SecureRandom**: Cryptographically secure random number generation
-- **MessageDigest**: SHA-256 hashing for key derivation
-
-### Testing Considerations
-
-#### Manual Testing Checklist
-- [ ] File selection works correctly
-- [ ] Password validation enforces minimum length
-- [ ] Encryption creates .encrypted files
-- [ ] Decryption restores original files
-- [ ] Progress indication works for large files
-- [ ] Error handling displays appropriate messages
-- [ ] UI remains responsive during operations
-
-#### Security Testing
-- [ ] Encrypted files cannot be opened without password
-- [ ] Different passwords produce different encrypted files
-- [ ] File integrity maintained through GCM authentication
-- [ ] No sensitive data leaked in error messages
-
-### Future Enhancements
-
-#### Planned Features
-- **File Size Limits**: Configurable maximum file size
-- **Encryption Algorithms**: Support for additional algorithms (ChaCha20, etc.)
-- **Key Management**: Secure key storage and retrieval
-- **Batch Operations**: Encrypt/decrypt multiple files
-- **Compression**: Optional file compression before encryption
-
-#### Technical Improvements
-- **Performance**: Optimize for very large files (>1GB)
-- **Memory Usage**: Reduce memory footprint for large operations
-- **UI Enhancements**: File preview and metadata display
-- **Accessibility**: Screen reader support and accessibility features
+### File Cracker
+- **Dictionary Attacks**: Test passwords from wordlist files
+- **Real-time Progress**: Live password attempt display
+- **Efficient Testing**: Optimized for speed and accuracy
+- **Ethical Guidelines**: Built-in legal and ethical warnings
 
 ## 🚀 Getting Started
 
@@ -180,13 +95,26 @@ implementation("androidx.constraintlayout:constraintlayout:2.1.4")
 3. Sync Gradle files
 4. Build and run on device/emulator
 
-### Running the File Encryptor
-1. Launch the app
-2. Tap "File Encryptor" button
-3. Grant storage permissions when prompted
-4. Select a file to encrypt/decrypt
-5. Enter a strong password
-6. Tap Encrypt or Decrypt button
+### Running the Modules
+1. **File Encryptor**: Launch app → Tap "File Encryptor" → Select file → Enter password → Encrypt/Decrypt
+2. **File Cracker**: Launch app → Tap "File Cracker" → Select encrypted file → Choose wordlist → Start cracking
+
+## 📋 Module Status
+
+| Module | Status | Version | Documentation |
+|--------|--------|---------|---------------|
+| File Encryptor | ✅ Complete | 1.0 | [📖 View](docs/modules/file-encryptor.md) |
+| File Cracker | ✅ Complete | 1.0 | [📖 View](docs/modules/file-cracker.md) |
+| Hash Generator | 🔄 Planned | - | - |
+| Password Tester | 🔄 Planned | - | - |
+| Network Scanner | 🔄 Planned | - | - |
+
+## 🔧 Technical Requirements
+
+- **Android**: API level 27+ (Android 8.1+)
+- **Java**: Version 11 or later
+- **Storage**: Read/Write external storage permissions
+- **Memory**: Minimum 2GB RAM recommended for large files
 
 ## 📝 Development Notes
 
@@ -227,6 +155,13 @@ implementation("androidx.constraintlayout:constraintlayout:2.1.4")
 
 This project is developed for educational and cybersecurity research purposes. Use responsibly and in accordance with applicable laws and regulations.
 
+## 🤝 Support
+
+For questions, issues, or contributions:
+- Review the [📖 comprehensive documentation](docs/README.md)
+- Check the [🔐 security guidelines](docs/modules/file-encryptor.md#security-considerations)
+- Follow the [📝 development guidelines](docs/README.md#development-documentation)
+
 ---
 
-**Note**: This module is part of a larger cybersecurity toolkit. Additional modules will be implemented following the same architectural patterns and security standards. 
+**Note**: This toolkit is continuously expanding with new cybersecurity modules. Check back regularly for updates and new features. 

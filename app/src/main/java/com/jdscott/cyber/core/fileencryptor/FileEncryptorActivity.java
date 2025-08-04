@@ -16,9 +16,12 @@ import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
+
+import com.jdscott.cyber.R;
 
 import java.io.File;
 import java.io.IOException;
@@ -93,7 +96,7 @@ public class FileEncryptorActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.fileencryptor_activity_file_encryptor);
+        setContentView(R.layout.activity_file_encryptor);
         
         initializeViews();
         setupClickListeners();
@@ -142,10 +145,26 @@ public class FileEncryptorActivity extends AppCompatActivity {
     private void checkPermissionAndSelectFile() {
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.READ_EXTERNAL_STORAGE) 
                 != PackageManager.PERMISSION_GRANTED) {
-            permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE);
+            // Show explanation dialog first
+            showPermissionExplanationDialog();
         } else {
             openFilePicker();
         }
+    }
+
+    /**
+     * Show permission explanation dialog before requesting permission
+     */
+    private void showPermissionExplanationDialog() {
+        new AlertDialog.Builder(this)
+            .setTitle("Storage Permission Required")
+            .setMessage("This app needs access to your device storage to encrypt and decrypt files. " +
+                       "This permission is required to select files for encryption/decryption.")
+            .setPositiveButton("Grant Permission", (dialog, which) -> {
+                permissionLauncher.launch(Manifest.permission.READ_EXTERNAL_STORAGE);
+            })
+            .setNegativeButton("Cancel", null)
+            .show();
     }
 
     /**

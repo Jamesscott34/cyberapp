@@ -16,4 +16,86 @@
     <string name="security_info_text">Files are encrypted using AES-256 with GCM mode for authenticated encryption. Each file uses a unique random IV for maximum security.</string>
     <string name="encryption_icon">Encryption Icon</string>
     <string name="info_icon">Information Icon</string>
-</resources>
+    
+    <!-- File Cracker Module Strings -->
+    <string name="file_cracker_title">File Cracker</string>
+    <string name="file_cracker_subtitle">Dictionary attack on encrypted files</string>
+    <string name="select_encrypted_file_section">Select Encrypted File</string>
+    <string name="select_encrypted_file">Choose Encrypted File</string>
+    <string name="wordlist_selection_section">Wordlist Selection</string>
+    <string name="wordlist_label">Select Wordlist:</string>
+    <string name="select_custom_wordlist">Select Custom Wordlist</string>
+    <string name="password_management_section">Password Management</string>
+    <string name="create_new_file">Create New File</string>
+    <string name="open_password_manager">Open Password Manager</string>
+    <string name="custom_password_hint">Add password to selected file</string>
+    <string name="add_password">Add Password</string>
+    <string name="progress_section">Progress</string>
+    <string name="start_cracking">Start Cracking</string>
+    <string name="stop_cracking">Stop Cracking</string>
+    <string name="ready_to_crack">Ready to crack encrypted files</string>
+    <string name="cracking_stats_title">Cracking Statistics</string>
+    <string name="cracking_stats_text">Dictionary attacks can take significant time depending on wordlist size and password complexity. Success rate depends on wordlist quality.</string>
+    <string name="security_warning_title">Security Warning</string>
+    <string name="file_cracker_security_warning">Only use this tool on files you own or have permission to test. Unauthorized cracking attempts may violate laws and ethical guidelines.</string>
+    <string name="cracking_icon">Cracking Icon</string>
+    <string name="stats_icon">Statistics Icon</string>
+    <string name="warning_icon">Warning Icon</string>
+
+                <!-- Nmap Module Strings -->
+                <string name="nmap_title">Network Scanner</string>
+                <string name="nmap_subtitle">Nmap-style network scanning and port detection</string>
+                <string name="target_section">Target Configuration</string>
+                <string name="target_hint">Enter IP address or subnet (e.g., 192.168.1.1 or 192.168.1.0/24)</string>
+                <string name="target_examples">Examples: 192.168.1.1, 10.0.0.0/24, 172.16.1.100</string>
+                <string name="scan_options_title">Scan Options</string>
+                <string name="scan_options_text">• Scan Type: Ping + Port Scan\n• Port Range: 1-1024 (Common)\n• Timeout: 5 seconds per host\n• Service Detection: Enabled</string>
+                <string name="start_scan">Start Scan</string>
+                <string name="stop_scan">Stop Scan</string>
+                <string name="ready_to_scan">Ready to scan networks</string>
+                <string name="scan_results_title">Scan Results</string>
+                <string name="no_results_yet">No scan results yet. Start a scan to see results here.</string>
+                <string name="network_security_warning">Only scan networks you own or have permission to test. Network scanning may be detected by security systems and some networks may block scanning activities. Always follow responsible disclosure practices.</string>
+                <string name="network_icon">Network Icon</string>
+
+                <!-- Password Management Strings -->
+                <string name="create_password_file">Create Password File</string>
+                <string name="password_file_created">Password file created</string>
+                <string name="password_added">Password added to wordlist</string>
+                <string name="select_wordlist_first">Please select a wordlist first</string>
+                <string name="enter_valid_filename">Please enter a valid filename</string>
+                <string name="file_already_exists">File already exists</string>
+                <string name="error_creating_file">Error creating file</string>
+                <string name="error_adding_password">Error adding password</string>
+                    <string name="wordlist_not_found">Selected wordlist not found</string>
+    <string name="select_wordlist_section">Wordlist Selection</string>
+    <string name="wordlist_path_hint">Enter wordlist file path</string>
+    <string name="security_warning_text">Only use this tool on files you own or have permission to test. Unauthorized cracking attempts may violate laws and ethical guidelines.</string>
+
+    <!-- Password Manager Strings -->
+                <string name="password_manager_title">Password Manager</string>
+                <string name="password_manager_subtitle">Manage your password files</string>
+                <string name="password_manager_icon">Password Manager Icon</string>
+                <string name="refresh_list">Refresh List</string>
+                <string name="loading_password_files">Loading password files...</string>
+                <string name="password_files_section">Password Files</string>
+                <string name="instructions_title">Instructions</string>
+                <string name="password_manager_instructions">Tap on a file to view, add passwords, or delete it. Create new files to organize your wordlists.</string>
+
+                <!-- Payload Creation Strings -->
+                <string name="payload_title">Payload Creator</string>
+                <string name="payload_subtitle">Obfuscate and encode payloads</string>
+                <string name="payload_icon">Payload Icon</string>
+                <string name="input_section">Input Payload</string>
+                <string name="input_hint">Enter your payload text here...</string>
+                <string name="key_hint">Encryption key (optional)</string>
+                <string name="operation_section">Operation Settings</string>
+                <string name="operation_label">Select Operation:</string>
+                <string name="output_format_label">Output Format:</string>
+                <string name="process_payload">Process Payload</string>
+                <string name="clear_all">Clear All</string>
+                <string name="output_section">Output Result</string>
+                <string name="output_hint">Processed payload will appear here...</string>
+                <string name="copy_output">Copy</string>
+                <string name="payload_security_warning">Use only for authorized testing and research. Payloads may be detected by security systems and some may be flagged as malicious. Always follow responsible disclosure practices.</string>
+            </resources>

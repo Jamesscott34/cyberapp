@@ -16,4 +16,11 @@
     <color name="card_stroke">#FFE0E0E0</color>
     <color name="info_color">#FF2196F3</color>
     <color name="info_stroke">#FFBBDEFB</color>
+    
+    <!-- File Cracker Module Colors -->
+    <color name="warning_color">#FFFF9800</color>
+    <color name="warning_stroke">#FFFFE0B2</color>
+    
+    <!-- Password Manager Module Colors -->
+    <color name="divider_color">#FFE0E0E0</color>
 </resources>

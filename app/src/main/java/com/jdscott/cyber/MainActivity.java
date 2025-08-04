@@ -8,6 +8,9 @@ import android.widget.Button;
 import androidx.appcompat.app.AppCompatActivity;
 
 import com.jdscott.cyber.core.fileencryptor.FileEncryptorActivity;
+import com.jdscott.cyber.core.filecracker.FileCrackerActivity;
+import com.jdscott.cyber.core.nmap.NmapActivity;
+import com.jdscott.cyber.core.payload.PayloadActivity;
 
 /**
  * MainActivity - Entry point for the Cyber Toolkit application
@@ -37,6 +40,21 @@ public class MainActivity extends AppCompatActivity {
         if (fileEncryptorButton != null) {
             fileEncryptorButton.setOnClickListener(v -> launchFileEncryptor());
         }
+        
+        Button fileCrackerButton = findViewById(R.id.file_cracker_button);
+        if (fileCrackerButton != null) {
+            fileCrackerButton.setOnClickListener(v -> launchFileCracker());
+        }
+        
+        Button nmapButton = findViewById(R.id.nmap_button);
+        if (nmapButton != null) {
+            nmapButton.setOnClickListener(v -> launchNmap());
+        }
+
+        Button payloadButton = findViewById(R.id.payload_button);
+        if (payloadButton != null) {
+            payloadButton.setOnClickListener(v -> launchPayload());
+        }
     }
 
     /**
@@ -44,6 +62,30 @@ public class MainActivity extends AppCompatActivity {
      */
     private void launchFileEncryptor() {
         Intent intent = new Intent(this, FileEncryptorActivity.class);
+        startActivity(intent);
+    }
+
+    /**
+     * Launch the File Cracker module
+     */
+    private void launchFileCracker() {
+        Intent intent = new Intent(this, FileCrackerActivity.class);
+        startActivity(intent);
+    }
+
+    /**
+     * Launch the Nmap module
+     */
+    private void launchNmap() {
+        Intent intent = new Intent(this, NmapActivity.class);
+        startActivity(intent);
+    }
+
+    /**
+     * Launch the Payload Creation module
+     */
+    private void launchPayload() {
+        Intent intent = new Intent(this, PayloadActivity.class);
         startActivity(intent);
     }
 } 

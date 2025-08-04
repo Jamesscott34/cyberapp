@@ -6,19 +6,29 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Bundle;
+import android.util.Log;
 import android.view.View;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.ProgressBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
 
+import com.jdscott.cyber.R;
+
 import java.io.File;
+import java.io.FileWriter;
+import java.io.IOException;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -36,6 +46,8 @@ import java.util.concurrent.Executors;
  * - Multiple attack modes (brute force, dictionary, hybrid)
  * - Real-time password attempts display
  * - Export results functionality
+ * - Auto-detection of password files from passwords folder
+ * - Custom password file creation and management
  * 
  * Security Notes:
  * - Only works on files encrypted by this toolkit
@@ -50,7 +62,6 @@ import java.util.concurrent.Executors;
 public class FileCrackerActivity extends AppCompatActivity {
 
     // UI Components
-    private EditText wordlistPathInput;
     private Button selectEncryptedFileButton;
     private Button selectWordlistButton;
     private Button startCrackButton;
@@ -61,6 +72,11 @@ public class FileCrackerActivity extends AppCompatActivity {
     private TextView attemptsText;
     private TextView currentPasswordText;
     private ProgressBar progressBar;
+    private Spinner wordlistSpinner;
+    private Button createPasswordFileButton;
+    private Button addPasswordButton;
+    private Button passwordManagerButton;
+    private EditText customPasswordInput;
 
     // File handling
     private Uri selectedFileUri;
@@ -73,6 +89,9 @@ public class FileCrackerActivity extends AppCompatActivity {
     private boolean isCracking = false;
     private ExecutorService crackExecutor;
     private CrackerEngine crackerEngine;
+
+    private List<String> availableWordlists;
+    private static final String PASSWORDS_FOLDER = "passwords";
 
     // Activity result launcher for file selection
     private final ActivityResultLauncher<Intent> encryptedFilePickerLauncher = registerForActivityResult(
@@ -120,7 +139,7 @@ public class FileCrackerActivity extends AppCompatActivity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        setContentView(R.layout.filecracker_activity_file_cracker);
+        setContentView(R.layout.activity_file_cracker);
         
         initializeViews();
         setupClickListeners();
@@ -137,10 +156,9 @@ public class FileCrackerActivity extends AppCompatActivity {
     }
 
     /**
-     * Initialize all UI components and set initial states
+     * Initialize views and setup UI components
      */
     private void initializeViews() {
-        wordlistPathInput = findViewById(R.id.wordlist_path_input);
         selectEncryptedFileButton = findViewById(R.id.select_encrypted_file_button);
         selectWordlistButton = findViewById(R.id.select_wordlist_button);
         startCrackButton = findViewById(R.id.start_crack_button);
@@ -151,6 +169,14 @@ public class FileCrackerActivity extends AppCompatActivity {
         attemptsText = findViewById(R.id.attempts_text);
         currentPasswordText = findViewById(R.id.current_password_text);
         progressBar = findViewById(R.id.progress_bar);
+        wordlistSpinner = findViewById(R.id.wordlist_spinner);
+        createPasswordFileButton = findViewById(R.id.create_password_file_button);
+        addPasswordButton = findViewById(R.id.add_password_button);
+        passwordManagerButton = findViewById(R.id.password_manager_button);
+        customPasswordInput = findViewById(R.id.custom_password_input);
+        
+        setupWordlistSpinner();
+        setupPasswordManagement();
 
         // Set initial button states
         startCrackButton.setEnabled(false);
@@ -288,7 +314,6 @@ public class FileCrackerActivity extends AppCompatActivity {
         if (selectedWordlistFile != null && selectedWordlistFile.exists()) {
             selectedWordlistText.setText("Wordlist: " + selectedWordlistFile.getName());
             selectedWordlistText.setVisibility(View.VISIBLE);
-            wordlistPathInput.setText(selectedWordlistPath);
             updateCrackButtonState();
             statusText.setText("Wordlist selected");
         } else {
@@ -296,6 +321,220 @@ public class FileCrackerActivity extends AppCompatActivity {
             updateCrackButtonState();
             statusText.setText("No wordlist selected");
         }
+    }
+
+    /**
+     * Setup wordlist spinner with available password files
+     */
+    private void setupWordlistSpinner() {
+        availableWordlists = getAvailableWordlists();
+        
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+            this, 
+            android.R.layout.simple_spinner_item, 
+            availableWordlists
+        );
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        wordlistSpinner.setAdapter(adapter);
+        
+        // Set default selection to first wordlist
+        if (!availableWordlists.isEmpty()) {
+            wordlistSpinner.setSelection(0);
+        }
+    }
+
+    /**
+     * Setup password management functionality
+     */
+    private void setupPasswordManagement() {
+        createPasswordFileButton.setOnClickListener(v -> showCreatePasswordFileDialog());
+        addPasswordButton.setOnClickListener(v -> addCustomPassword());
+        passwordManagerButton.setOnClickListener(v -> launchPasswordManager());
+    }
+
+    /**
+     * Launch the Password Manager activity
+     */
+    private void launchPasswordManager() {
+        Intent intent = new Intent(this, PasswordManagerActivity.class);
+        startActivity(intent);
+    }
+
+    /**
+     * Show dialog to create a new password file
+     */
+    private void showCreatePasswordFileDialog() {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("Create Password File");
+        builder.setMessage("Enter a name for your password file (e.g., mypasswords.txt):");
+        
+        final EditText input = new EditText(this);
+        input.setHint("mypasswords.txt");
+        builder.setView(input);
+        
+        builder.setPositiveButton("Create", (dialog, which) -> {
+            String fileName = input.getText().toString().trim();
+            if (!fileName.isEmpty()) {
+                createPasswordFile(fileName);
+            } else {
+                Toast.makeText(this, "Please enter a valid filename", Toast.LENGTH_SHORT).show();
+            }
+        });
+        
+        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.cancel());
+        builder.show();
+    }
+
+    /**
+     * Create a new password file in the passwords folder
+     */
+    private void createPasswordFile(String fileName) {
+        try {
+            // Ensure passwords folder exists
+            File passwordsDir = new File(getFilesDir(), PASSWORDS_FOLDER);
+            if (!passwordsDir.exists()) {
+                passwordsDir.mkdirs();
+            }
+            
+            // Create the file
+            File passwordFile = new File(passwordsDir, fileName);
+            if (passwordFile.createNewFile()) {
+                Toast.makeText(this, "Password file created: " + fileName, Toast.LENGTH_SHORT).show();
+                refreshWordlistSpinner();
+            } else {
+                Toast.makeText(this, "File already exists", Toast.LENGTH_SHORT).show();
+            }
+        } catch (IOException e) {
+            Toast.makeText(this, "Error creating file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /**
+     * Add a custom password to the selected wordlist
+     */
+    private void addCustomPassword() {
+        String password = customPasswordInput.getText().toString().trim();
+        if (password.isEmpty()) {
+            Toast.makeText(this, "Please enter a password", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        String selectedWordlist = wordlistSpinner.getSelectedItem().toString();
+        if (selectedWordlist.equals("Select a wordlist")) {
+            Toast.makeText(this, "Please select a wordlist first", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        try {
+            File passwordsDir = new File(getFilesDir(), PASSWORDS_FOLDER);
+            File wordlistFile = new File(passwordsDir, selectedWordlist);
+            
+            if (wordlistFile.exists()) {
+                FileWriter writer = new FileWriter(wordlistFile, true);
+                writer.write(password + "\n");
+                writer.close();
+                
+                customPasswordInput.setText("");
+                Toast.makeText(this, "Password added to " + selectedWordlist, Toast.LENGTH_SHORT).show();
+            } else {
+                Toast.makeText(this, "Selected wordlist not found", Toast.LENGTH_SHORT).show();
+            }
+        } catch (IOException e) {
+            Toast.makeText(this, "Error adding password: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    /**
+     * Refresh the wordlist spinner with updated files
+     */
+    private void refreshWordlistSpinner() {
+        availableWordlists = getAvailableWordlists();
+        
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(
+            this, 
+            android.R.layout.simple_spinner_item, 
+            availableWordlists
+        );
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        wordlistSpinner.setAdapter(adapter);
+        
+        // Set selection to the newly created file if it exists
+        if (!availableWordlists.isEmpty()) {
+            wordlistSpinner.setSelection(0);
+        }
+    }
+
+    /**
+     * Get list of available wordlist files from passwords folder
+     */
+    private List<String> getAvailableWordlists() {
+        List<String> wordlists = new ArrayList<>();
+        
+        try {
+            // Get passwords folder from app's internal storage
+            File passwordsDir = new File(getFilesDir(), PASSWORDS_FOLDER);
+            if (passwordsDir.exists() && passwordsDir.isDirectory()) {
+                File[] files = passwordsDir.listFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        if (file.isFile() && file.canRead()) {
+                            wordlists.add(file.getName());
+                        }
+                    }
+                }
+            }
+            
+            // Add external storage passwords folder
+            File externalPasswordsDir = new File(getExternalFilesDir(null), PASSWORDS_FOLDER);
+            if (externalPasswordsDir.exists() && externalPasswordsDir.isDirectory()) {
+                File[] files = externalPasswordsDir.listFiles();
+                if (files != null) {
+                    for (File file : files) {
+                        if (file.isFile() && file.canRead()) {
+                            String fileName = file.getName();
+                            if (!wordlists.contains(fileName)) {
+                                wordlists.add(fileName);
+                            }
+                        }
+                    }
+                }
+            }
+            
+        } catch (Exception e) {
+            Log.e("FileCracker", "Error reading wordlists: " + e.getMessage());
+        }
+        
+        // Add default options
+        if (wordlists.isEmpty()) {
+            wordlists.add("Select a wordlist");
+        }
+        
+        return wordlists;
+    }
+
+    /**
+     * Get the selected wordlist file path
+     */
+    private String getSelectedWordlistPath() {
+        String selectedWordlist = wordlistSpinner.getSelectedItem().toString();
+        
+        if (selectedWordlist.equals("Select a wordlist")) {
+            return null;
+        }
+        
+        // Check internal storage first
+        File internalFile = new File(getFilesDir(), PASSWORDS_FOLDER + "/" + selectedWordlist);
+        if (internalFile.exists() && internalFile.canRead()) {
+            return internalFile.getAbsolutePath();
+        }
+        
+        // Check external storage
+        File externalFile = new File(getExternalFilesDir(null), PASSWORDS_FOLDER + "/" + selectedWordlist);
+        if (externalFile.exists() && externalFile.canRead()) {
+            return externalFile.getAbsolutePath();
+        }
+        
+        return null;
     }
 
     /**
@@ -333,30 +572,33 @@ public class FileCrackerActivity extends AppCompatActivity {
     }
 
     /**
-     * Start the cracking process
+     * Start the cracking process with selected wordlist
      */
     private void startCracking() {
-        if (isCracking) {
+        if (!validateInputs()) {
             return;
         }
 
-        setCrackingState(true, "Starting dictionary attack...");
+        String encryptedFilePath = selectedFile.getAbsolutePath();
+        String wordlistPath = getSelectedWordlistPath();
         
-        // Initialize executor for background processing
-        crackExecutor = Executors.newSingleThreadExecutor();
+        if (wordlistPath == null) {
+            Toast.makeText(this, "Please select a valid wordlist", Toast.LENGTH_SHORT).show();
+            return;
+        }
+
+        setCrackingState(true, "Starting cracking process...");
         
+        // Start cracking in background thread
         crackExecutor.execute(() -> {
             try {
-                crackerEngine.crackFile(
-                    selectedFile.getAbsolutePath(),
-                    selectedWordlistFile.getAbsolutePath()
-                );
+                crackerEngine.crackFile(encryptedFilePath, wordlistPath);
             } catch (Exception e) {
                 runOnUiThread(() -> {
-                    setCrackingState(false, "Cracking failed: " + e.getMessage());
                     Toast.makeText(FileCrackerActivity.this, 
-                        "Cracking error: " + e.getMessage(), 
+                        "Cracking failed: " + e.getMessage(), 
                         Toast.LENGTH_LONG).show();
+                    setCrackingState(false, "Cracking failed");
                 });
             }
         });
@@ -397,7 +639,6 @@ public class FileCrackerActivity extends AppCompatActivity {
         stopCrackButton.setEnabled(cracking);
         selectEncryptedFileButton.setEnabled(!cracking);
         selectWordlistButton.setEnabled(!cracking);
-        wordlistPathInput.setEnabled(!cracking);
         
         statusText.setText(statusMessage);
         

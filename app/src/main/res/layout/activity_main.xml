@@ -26,13 +26,40 @@
         android:textColor="@color/text_secondary"
         android:textSize="16sp" />
 
-    <com.google.android.material.button.MaterialButton
-        android:id="@+id/file_encryptor_button"
-        android:layout_width="match_parent"
-        android:layout_height="wrap_content"
-        android:layout_marginBottom="16dp"
-        android:text="File Encryptor"
-        app:icon="@drawable/ic_lock"
-        app:iconGravity="textStart" />
+                    <com.google.android.material.button.MaterialButton
+                    android:id="@+id/file_encryptor_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="File Encryptor"
+                    app:icon="@drawable/ic_lock"
+                    app:iconGravity="textStart" />
 
-</LinearLayout> 
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/file_cracker_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="File Cracker"
+                    app:icon="@drawable/ic_crack"
+                    app:iconGravity="textStart" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/nmap_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="Network Scanner"
+                    app:icon="@drawable/ic_network"
+                    app:iconGravity="textStart" />
+
+                <com.google.android.material.button.MaterialButton
+                    android:id="@+id/payload_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="16dp"
+                    android:text="Payload Creator"
+                    app:icon="@drawable/ic_payload"
+                    app:iconGravity="textStart" />
+
+            </LinearLayout> 

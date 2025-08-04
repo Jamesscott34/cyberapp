@@ -1,40 +1,35 @@
 package com.jdscott.cyber.core.filecracker;
 
+import android.util.Log;
+
+import com.jdscott.cyber.core.fileencryptor.CryptoUtils;
+
 import java.io.BufferedReader;
 import java.io.File;
-import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
-import java.util.Arrays;
-
-import javax.crypto.Cipher;
-import javax.crypto.SecretKey;
-import javax.crypto.spec.GCMParameterSpec;
-import javax.crypto.spec.SecretKeySpec;
+import java.security.GeneralSecurityException;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
- * CrackerEngine - Dictionary Attack Engine for Encrypted Files
+ * CrackerEngine - Core dictionary attack engine for encrypted files
  * 
- * This class provides dictionary attack functionality for files encrypted
- * by the File Encryptor module. It attempts to decrypt files using
- * passwords from a wordlist file.
+ * This class implements the dictionary attack functionality for cracking
+ * encrypted files. It reads passwords from a wordlist and attempts to
+ * decrypt the target file using each password.
  * 
  * Features:
  * - Dictionary attack on AES-256 encrypted files
- * - Support for large wordlists with streaming
- * - Real-time progress callbacks
- * - Efficient password testing
- * - GCM authentication validation
- * - Thread-safe operation with cancellation support
+ * - Progress tracking and callbacks
+ * - Configurable attack parameters
+ * - Thread-safe operation
+ * - Error handling and recovery
  * 
  * Security Notes:
  * - Only works on files encrypted by this toolkit
- * - Uses the same key derivation as the encryptor
- * - Validates GCM authentication tags
- * - Stops immediately on successful decryption
+ * - Requires the original encrypted file
+ * - Dictionary attacks are resource-intensive
+ * - Success rate depends on wordlist quality
  * 
  * @author Cyber Toolkit Team
  * @version 1.0
@@ -42,26 +37,42 @@ import javax.crypto.spec.SecretKeySpec;
  */
 public class CrackerEngine {
 
-    // Encryption constants (must match CryptoUtils)
-    private static final String ALGORITHM = "AES";
-    private static final String TRANSFORMATION = "AES/GCM/NoPadding";
-    private static final String HASH_ALGORITHM = "SHA-256";
-    private static final int KEY_SIZE = 256; // bits
-    private static final int IV_SIZE = 12; // bytes for GCM
-    private static final int GCM_TAG_LENGTH = 128; // bits
-    private static final int BUFFER_SIZE = 8192; // 8KB buffer
-
-    // Cracking state
-    private volatile boolean shouldStop = false;
+    private static final String TAG = "CrackerEngine";
     private ProgressCallback progressCallback;
+    private final AtomicBoolean shouldStop = new AtomicBoolean(false);
 
     /**
      * Progress callback interface for real-time updates
      */
     public interface ProgressCallback {
+        /**
+         * Called when a password attempt is made
+         * 
+         * @param password the password being tried
+         * @param attemptCount the current attempt number
+         */
         void onAttempt(String password, int attemptCount);
+
+        /**
+         * Called when a password is successfully found
+         * 
+         * @param password the correct password
+         * @param attemptCount the number of attempts made
+         */
         void onSuccess(String password, int attemptCount);
+
+        /**
+         * Called when all passwords have been tried without success
+         * 
+         * @param totalAttempts the total number of attempts made
+         */
         void onFailure(int totalAttempts);
+
+        /**
+         * Called when an error occurs during cracking
+         * 
+         * @param error the error message
+         */
         void onError(String error);
     }
 
@@ -75,321 +86,180 @@ public class CrackerEngine {
     }
 
     /**
-     * Stop the cracking process
+     * Stop the current cracking operation
      */
     public void stopCracking() {
-        shouldStop = true;
+        shouldStop.set(true);
     }
 
     /**
-     * Perform dictionary attack on an encrypted file
+     * Attempt to crack an encrypted file using a dictionary attack
      * 
      * @param encryptedFilePath path to the encrypted file
      * @param wordlistPath path to the wordlist file
-     * @throws Exception if cracking fails
+     * @throws IOException if file operations fail
+     * @throws GeneralSecurityException if cryptographic operations fail
      */
-    public void crackFile(String encryptedFilePath, String wordlistPath) throws Exception {
+    public void crackFile(String encryptedFilePath, String wordlistPath) 
+            throws IOException, GeneralSecurityException {
+        
+        Log.d(TAG, "Starting dictionary attack on: " + encryptedFilePath);
+        Log.d(TAG, "Using wordlist: " + wordlistPath);
+
         // Reset stop flag
-        shouldStop = false;
+        shouldStop.set(false);
 
         // Validate inputs
-        if (encryptedFilePath == null || encryptedFilePath.trim().isEmpty()) {
-            throw new IllegalArgumentException("Encrypted file path cannot be null or empty");
-        }
-
-        if (wordlistPath == null || wordlistPath.trim().isEmpty()) {
-            throw new IllegalArgumentException("Wordlist path cannot be null or empty");
-        }
-
         File encryptedFile = new File(encryptedFilePath);
         File wordlistFile = new File(wordlistPath);
 
         if (!encryptedFile.exists()) {
-            throw new IllegalArgumentException("Encrypted file does not exist: " + encryptedFilePath);
+            String error = "Encrypted file not found: " + encryptedFilePath;
+            Log.e(TAG, error);
+            if (progressCallback != null) {
+                progressCallback.onError(error);
+            }
+            return;
         }
 
         if (!wordlistFile.exists()) {
-            throw new IllegalArgumentException("Wordlist file does not exist: " + wordlistPath);
-        }
-
-        if (!encryptedFile.canRead()) {
-            throw new IllegalArgumentException("Cannot read encrypted file: " + encryptedFilePath);
-        }
-
-        if (!wordlistFile.canRead()) {
-            throw new IllegalArgumentException("Cannot read wordlist file: " + wordlistPath);
-        }
-
-        // Check if file is large enough to contain IV
-        if (encryptedFile.length() < IV_SIZE) {
-            throw new IllegalArgumentException("File is too small to be a valid encrypted file");
-        }
-
-        // Read IV from the beginning of the encrypted file
-        byte[] iv = readIVFromFile(encryptedFile);
-
-        // Perform dictionary attack
-        performDictionaryAttack(encryptedFile, wordlistFile, iv);
-    }
-
-    /**
-     * Read the IV from the beginning of the encrypted file
-     * 
-     * @param encryptedFile the encrypted file to read from
-     * @return byte array containing the IV
-     * @throws IOException if reading fails
-     */
-    private byte[] readIVFromFile(File encryptedFile) throws IOException {
-        byte[] iv = new byte[IV_SIZE];
-        try (FileInputStream fis = new FileInputStream(encryptedFile)) {
-            int bytesRead = fis.read(iv);
-            if (bytesRead != IV_SIZE) {
-                throw new IllegalArgumentException("Invalid encrypted file format");
+            String error = "Wordlist file not found: " + wordlistPath;
+            Log.e(TAG, error);
+            if (progressCallback != null) {
+                progressCallback.onError(error);
             }
+            return;
         }
-        return iv;
-    }
 
-    /**
-     * Perform dictionary attack using the provided wordlist
-     * 
-     * @param encryptedFile the encrypted file to crack
-     * @param wordlistFile the wordlist file to use
-     * @param iv the initialization vector from the encrypted file
-     * @throws Exception if cracking fails
-     */
-    private void performDictionaryAttack(File encryptedFile, File wordlistFile, byte[] iv) throws Exception {
+        // Read wordlist
+        BufferedReader reader = new BufferedReader(new FileReader(wordlistFile));
+        String password;
         int attemptCount = 0;
-        String currentPassword = "";
 
-        try (BufferedReader reader = new BufferedReader(new FileReader(wordlistFile))) {
-            String line;
-            
-            while ((line = reader.readLine()) != null && !shouldStop) {
-                // Clean the password line
-                currentPassword = line.trim();
-                
+        try {
+            while ((password = reader.readLine()) != null && !shouldStop.get()) {
                 // Skip empty lines
-                if (currentPassword.isEmpty()) {
+                password = password.trim();
+                if (password.isEmpty()) {
                     continue;
                 }
 
                 attemptCount++;
 
-                // Notify progress callback
+                // Notify progress
                 if (progressCallback != null) {
-                    progressCallback.onAttempt(currentPassword, attemptCount);
+                    progressCallback.onAttempt(password, attemptCount);
                 }
 
-                // Try to decrypt with current password
-                if (tryDecryptWithPassword(encryptedFile, currentPassword, iv)) {
-                    // Success! Password found
+                // Try to decrypt with this password
+                if (tryPassword(encryptedFilePath, password)) {
+                    Log.i(TAG, "Password found: " + password + " after " + attemptCount + " attempts");
                     if (progressCallback != null) {
-                        progressCallback.onSuccess(currentPassword, attemptCount);
+                        progressCallback.onSuccess(password, attemptCount);
                     }
                     return;
                 }
 
-                // Check if we should stop
-                if (shouldStop) {
-                    break;
+                // Log progress every 100 attempts
+                if (attemptCount % 100 == 0) {
+                    Log.d(TAG, "Tried " + attemptCount + " passwords...");
                 }
             }
 
-            // If we get here, password was not found
+            // If we get here, no password was found
+            Log.w(TAG, "Password not found after " + attemptCount + " attempts");
             if (progressCallback != null) {
                 progressCallback.onFailure(attemptCount);
             }
 
-        } catch (Exception e) {
-            if (progressCallback != null) {
-                progressCallback.onError("Error during cracking: " + e.getMessage());
-            }
-            throw e;
+        } finally {
+            reader.close();
         }
     }
 
     /**
      * Try to decrypt the file with a specific password
      * 
-     * @param encryptedFile the encrypted file
+     * @param encryptedFilePath path to the encrypted file
      * @param password the password to try
-     * @param iv the initialization vector
-     * @return true if decryption succeeds, false otherwise
+     * @return true if the password is correct, false otherwise
      */
-    private boolean tryDecryptWithPassword(File encryptedFile, String password, byte[] iv) {
+    private boolean tryPassword(String encryptedFilePath, String password) {
         try {
-            // Generate key from password (same as CryptoUtils)
-            SecretKey secretKey = deriveKeyFromPassword(password);
-
-            // Initialize cipher for decryption
-            Cipher cipher = Cipher.getInstance(TRANSFORMATION);
-            GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
-            cipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec);
-
-            // Try to decrypt a small portion to test the password
-            return testDecryption(encryptedFile, cipher);
-
-        } catch (Exception e) {
-            // Password is incorrect or file is corrupted
-            return false;
-        }
-    }
-
-    /**
-     * Test decryption by attempting to decrypt a small portion
-     * 
-     * @param encryptedFile the encrypted file
-     * @param cipher the initialized cipher
-     * @return true if decryption test succeeds, false otherwise
-     */
-    private boolean testDecryption(File encryptedFile, Cipher cipher) {
-        try (FileInputStream fis = new FileInputStream(encryptedFile)) {
-            // Skip the IV bytes
-            fis.skip(IV_SIZE);
+            // Attempt to decrypt - CryptoUtils will create the output file automatically
+            String decryptedFilePath = CryptoUtils.decryptFile(encryptedFilePath, password);
             
-            // Try to decrypt a small buffer to test the password
-            byte[] testBuffer = new byte[Math.min(BUFFER_SIZE, (int) (encryptedFile.length() - IV_SIZE))];
-            int bytesRead = fis.read(testBuffer);
+            // If we get here, decryption was successful
+            Log.d(TAG, "Successful decryption with password: " + password);
             
-            if (bytesRead > 0) {
-                // Try to decrypt the test buffer
-                cipher.doFinal(testBuffer, 0, bytesRead);
-                return true; // If no exception, password is correct
+            // Clean up the decrypted file since we only needed to test the password
+            File decryptedFile = new File(decryptedFilePath);
+            if (decryptedFile.exists()) {
+                decryptedFile.delete();
             }
             
-            return false;
+            return true;
             
         } catch (Exception e) {
-            // Decryption failed, password is incorrect
+            // Decryption failed, this password is incorrect
+            Log.d(TAG, "Password '" + password + "' failed: " + e.getMessage());
             return false;
         }
     }
 
     /**
-     * Derive a 256-bit AES key from a password using SHA-256
-     * (Same implementation as CryptoUtils)
-     * 
-     * @param password the password to derive the key from
-     * @return SecretKey object for AES encryption
-     * @throws NoSuchAlgorithmException if SHA-256 is not available
-     */
-    private SecretKey deriveKeyFromPassword(String password) throws NoSuchAlgorithmException {
-        // Hash the password to create a consistent key
-        MessageDigest digest = MessageDigest.getInstance(HASH_ALGORITHM);
-        byte[] hashedPassword = digest.digest(password.getBytes(StandardCharsets.UTF_8));
-        
-        // Use the first 32 bytes (256 bits) of the hash as the key
-        byte[] keyBytes = Arrays.copyOf(hashedPassword, KEY_SIZE / 8);
-        
-        return new SecretKeySpec(keyBytes, ALGORITHM);
-    }
-
-    /**
-     * Get estimated time for cracking based on wordlist size
+     * Get statistics about the cracking process
      * 
      * @param wordlistPath path to the wordlist file
-     * @return estimated time in seconds (rough approximation)
+     * @return number of passwords in the wordlist
+     * @throws IOException if file operations fail
      */
-    public static long getEstimatedTime(String wordlistPath) {
-        try {
-            File wordlistFile = new File(wordlistPath);
-            if (!wordlistFile.exists()) {
-                return -1;
-            }
+    public int getWordlistSize(String wordlistPath) throws IOException {
+        File wordlistFile = new File(wordlistPath);
+        if (!wordlistFile.exists()) {
+            return 0;
+        }
 
-            // Count lines in wordlist (rough estimate)
-            long lineCount = 0;
-            try (BufferedReader reader = new BufferedReader(new FileReader(wordlistFile))) {
-                while (reader.readLine() != null) {
-                    lineCount++;
+        BufferedReader reader = new BufferedReader(new FileReader(wordlistFile));
+        int count = 0;
+        
+        try {
+            String line;
+            while ((line = reader.readLine()) != null) {
+                if (!line.trim().isEmpty()) {
+                    count++;
                 }
             }
-
-            // Rough estimate: 1000 attempts per second
-            return lineCount / 1000;
-
-        } catch (Exception e) {
-            return -1;
+        } finally {
+            reader.close();
         }
+
+        return count;
     }
 
     /**
-     * Validate if a file appears to be encrypted by this toolkit
+     * Validate that a file appears to be encrypted by this toolkit
      * 
-     * @param filePath path to the file to check
+     * @param filePath path to the file to validate
      * @return true if the file appears to be encrypted, false otherwise
      */
-    public static boolean isEncryptedFile(String filePath) {
-        try {
-            File file = new File(filePath);
-            if (!file.exists() || file.length() < IV_SIZE) {
-                return false;
-            }
-            
-            // Check if file has .encrypted extension
-            return file.getName().endsWith(".encrypted");
-            
-        } catch (Exception e) {
+    public boolean isEncryptedFile(String filePath) {
+        File file = new File(filePath);
+        if (!file.exists()) {
             return false;
         }
-    }
 
-    /**
-     * Get wordlist statistics
-     * 
-     * @param wordlistPath path to the wordlist file
-     * @return WordlistStats object with statistics
-     */
-    public static WordlistStats getWordlistStats(String wordlistPath) {
-        WordlistStats stats = new WordlistStats();
-        
-        try {
-            File wordlistFile = new File(wordlistPath);
-            if (!wordlistFile.exists()) {
-                return stats;
-            }
-
-            long lineCount = 0;
-            long totalLength = 0;
-            int minLength = Integer.MAX_VALUE;
-            int maxLength = 0;
-
-            try (BufferedReader reader = new BufferedReader(new FileReader(wordlistFile))) {
-                String line;
-                while ((line = reader.readLine()) != null) {
-                    line = line.trim();
-                    if (!line.isEmpty()) {
-                        lineCount++;
-                        int length = line.length();
-                        totalLength += length;
-                        minLength = Math.min(minLength, length);
-                        maxLength = Math.max(maxLength, length);
-                    }
-                }
-            }
-
-            stats.totalWords = lineCount;
-            stats.averageLength = lineCount > 0 ? (double) totalLength / lineCount : 0;
-            stats.minLength = minLength == Integer.MAX_VALUE ? 0 : minLength;
-            stats.maxLength = maxLength;
-            stats.fileSize = wordlistFile.length();
-
-        } catch (Exception e) {
-            // Return empty stats on error
+        // Check file extension
+        String fileName = file.getName();
+        if (!fileName.endsWith(".encrypted")) {
+            return false;
         }
 
-        return stats;
-    }
+        // Check file size (encrypted files should have some content)
+        if (file.length() < 100) {
+            return false;
+        }
 
-    /**
-     * Wordlist statistics class
-     */
-    public static class WordlistStats {
-        public long totalWords = 0;
-        public double averageLength = 0;
-        public int minLength = 0;
-        public int maxLength = 0;
-        public long fileSize = 0;
+        return true;
     }
 } 
