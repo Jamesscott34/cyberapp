@@ -116,19 +116,52 @@ public class PasswordManagerActivity extends AppCompatActivity {
         passwordFiles = new ArrayList<>();
         
         try {
-            File passwordsDir = new File(getFilesDir(), PASSWORDS_FOLDER);
-            if (passwordsDir.exists() && passwordsDir.isDirectory()) {
-                File[] files = passwordsDir.listFiles();
-                if (files != null) {
-                    for (File file : files) {
-                        if (file.isFile() && file.canRead()) {
-                            passwordFiles.add(file.getName());
+            // Try multiple locations for password files
+            List<File> searchDirectories = new ArrayList<>();
+            
+            // App's internal files directory
+            searchDirectories.add(new File(getFilesDir(), PASSWORDS_FOLDER));
+            
+            // App's external files directory
+            if (getExternalFilesDir(null) != null) {
+                searchDirectories.add(new File(getExternalFilesDir(null), PASSWORDS_FOLDER));
+            }
+            
+            // Check each directory
+            for (File passwordsDir : searchDirectories) {
+                if (passwordsDir.exists() && passwordsDir.isDirectory()) {
+                    File[] files = passwordsDir.listFiles();
+                    if (files != null) {
+                        for (File file : files) {
+                            if (file.isFile() && file.canRead()) {
+                                // Add file with size information
+                                String fileInfo = file.getName() + " (" + formatFileSize(file.length()) + ")";
+                                passwordFiles.add(fileInfo);
+                            }
                         }
                     }
                 }
             }
+            
+            // If no files found in app directories, check external storage
+            if (passwordFiles.isEmpty()) {
+                File externalDir = new File(getExternalStorageDirectory(), "CyberToolkit/" + PASSWORDS_FOLDER);
+                if (externalDir.exists() && externalDir.isDirectory()) {
+                    File[] files = externalDir.listFiles();
+                    if (files != null) {
+                        for (File file : files) {
+                            if (file.isFile() && file.canRead()) {
+                                String fileInfo = file.getName() + " (" + formatFileSize(file.length()) + ")";
+                                passwordFiles.add(fileInfo);
+                            }
+                        }
+                    }
+                }
+            }
+            
         } catch (Exception e) {
             Log.e("PasswordManager", "Error loading files: " + e.getMessage());
+            statusText.setText("Error loading files: " + e.getMessage());
         }
 
         if (passwordFiles.isEmpty()) {
@@ -139,6 +172,23 @@ public class PasswordManagerActivity extends AppCompatActivity {
 
         fileAdapter = new ArrayAdapter<>(this, android.R.layout.simple_list_item_1, passwordFiles);
         fileListView.setAdapter(fileAdapter);
+    }
+    
+    /**
+     * Get external storage directory
+     */
+    private File getExternalStorageDirectory() {
+        return android.os.Environment.getExternalStorageDirectory();
+    }
+    
+    /**
+     * Format file size in human readable format
+     */
+    private String formatFileSize(long size) {
+        if (size < 1024) return size + " B";
+        int exp = (int) (Math.log(size) / Math.log(1024));
+        String pre = "KMGTPE".charAt(exp-1) + "";
+        return String.format("%.1f %sB", size / Math.pow(1024, exp), pre);
     }
 
     /**
@@ -189,14 +239,28 @@ public class PasswordManagerActivity extends AppCompatActivity {
     }
 
     /**
-     * Show options dialog for a selected file
+     * Show options dialog for selected password file
      */
-    private void showFileOptionsDialog(String fileName) {
-        String[] options = {"View Passwords", "Add Password", "Delete File"};
+    private void showFileOptionsDialog(String fileDisplayName) {
+        // Extract just the filename without size info
+        String fileName = fileDisplayName.split(" \\(")[0];
         
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
-        builder.setTitle("File: " + fileName);
-        builder.setItems(options, (dialog, which) -> {
+        builder.setTitle("Password File: " + fileName);
+        builder.setMessage("What would you like to do with this file?");
+        
+        builder.setPositiveButton("View Passwords", (dialog, which) -> {
+            viewPasswords(fileName);
+        });
+        
+        builder.setNegativeButton("Cancel", null);
+        
+        builder.setNeutralButton("Add Password", (dialog, which) -> {
+            addPassword(fileName);
+        });
+        
+        // Add delete option
+        builder.setItems(new String[]{"View Passwords", "Add Password", "Delete File"}, (dialog, which) -> {
             switch (which) {
                 case 0:
                     viewPasswords(fileName);
@@ -209,42 +273,65 @@ public class PasswordManagerActivity extends AppCompatActivity {
                     break;
             }
         });
+        
         builder.show();
     }
 
     /**
+     * Find the actual file path for a password file
+     */
+    private File findPasswordFile(String fileName) {
+        // Search in multiple locations
+        List<File> searchDirectories = new ArrayList<>();
+        
+        // App's internal files directory
+        searchDirectories.add(new File(getFilesDir(), PASSWORDS_FOLDER));
+        
+        // App's external files directory
+        if (getExternalFilesDir(null) != null) {
+            searchDirectories.add(new File(getExternalFilesDir(null), PASSWORDS_FOLDER));
+        }
+        
+        // External storage
+        searchDirectories.add(new File(getExternalStorageDirectory(), "CyberToolkit/" + PASSWORDS_FOLDER));
+        
+        // Check each directory
+        for (File passwordsDir : searchDirectories) {
+            if (passwordsDir.exists() && passwordsDir.isDirectory()) {
+                File file = new File(passwordsDir, fileName);
+                if (file.exists() && file.canRead()) {
+                    return file;
+                }
+            }
+        }
+        
+        return null;
+    }
+    
+    /**
      * View passwords in a file
      */
     private void viewPasswords(String fileName) {
-        try {
-            File passwordsDir = new File(getFilesDir(), PASSWORDS_FOLDER);
-            File passwordFile = new File(passwordsDir, fileName);
-            
-            if (!passwordFile.exists()) {
-                Toast.makeText(this, "File not found", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            List<String> passwords = new ArrayList<>();
-            BufferedReader reader = new BufferedReader(new FileReader(passwordFile));
+        File passwordFile = findPasswordFile(fileName);
+        if (passwordFile == null) {
+            Toast.makeText(this, "File not found: " + fileName, Toast.LENGTH_SHORT).show();
+            return;
+        }
+        
+        List<String> passwords = new ArrayList<>();
+        try (BufferedReader reader = new BufferedReader(new FileReader(passwordFile))) {
             String line;
             while ((line = reader.readLine()) != null) {
                 if (!line.trim().isEmpty()) {
                     passwords.add(line.trim());
                 }
             }
-            reader.close();
-
-            if (passwords.isEmpty()) {
-                Toast.makeText(this, "File is empty", Toast.LENGTH_SHORT).show();
-                return;
-            }
-
-            showPasswordsDialog(fileName, passwords);
-            
         } catch (IOException e) {
             Toast.makeText(this, "Error reading file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            return;
         }
+        
+        showPasswordsDialog(fileName, passwords);
     }
 
     /**
@@ -276,47 +363,47 @@ public class PasswordManagerActivity extends AppCompatActivity {
     private void addPassword(String fileName) {
         AlertDialog.Builder builder = new AlertDialog.Builder(this);
         builder.setTitle("Add Password to " + fileName);
-        builder.setMessage("Enter a password to add:");
-
-        final EditText input = new EditText(this);
-        input.setHint("Enter password");
-        builder.setView(input);
-
+        
+        EditText passwordInput = new EditText(this);
+        passwordInput.setHint("Enter password");
+        builder.setView(passwordInput);
+        
         builder.setPositiveButton("Add", (dialog, which) -> {
-            String password = input.getText().toString().trim();
+            String password = passwordInput.getText().toString().trim();
             if (!password.isEmpty()) {
                 addPasswordToFile(fileName, password);
             } else {
-                Toast.makeText(this, "Please enter a password", Toast.LENGTH_SHORT).show();
+                Toast.makeText(this, "Password cannot be empty", Toast.LENGTH_SHORT).show();
             }
         });
-
-        builder.setNegativeButton("Cancel", (dialog, which) -> dialog.cancel());
+        
+        builder.setNegativeButton("Cancel", null);
         builder.show();
     }
-
+    
     /**
-     * Add password to a specific file
+     * Add a password to a specific file
      */
     private void addPasswordToFile(String fileName, String password) {
-        try {
+        File passwordFile = findPasswordFile(fileName);
+        if (passwordFile == null) {
+            // Create the file if it doesn't exist
             File passwordsDir = new File(getFilesDir(), PASSWORDS_FOLDER);
-            File passwordFile = new File(passwordsDir, fileName);
-            
-            if (passwordFile.exists()) {
-                FileWriter writer = new FileWriter(passwordFile, true);
-                writer.write(password + "\n");
-                writer.close();
-                
-                Toast.makeText(this, "Password added to " + fileName, Toast.LENGTH_SHORT).show();
-            } else {
-                Toast.makeText(this, "File not found", Toast.LENGTH_SHORT).show();
+            if (!passwordsDir.exists()) {
+                passwordsDir.mkdirs();
             }
+            passwordFile = new File(passwordsDir, fileName);
+        }
+        
+        try (FileWriter writer = new FileWriter(passwordFile, true)) {
+            writer.write(password + "\n");
+            Toast.makeText(this, "Password added to " + fileName, Toast.LENGTH_SHORT).show();
+            loadPasswordFiles(); // Refresh the list
         } catch (IOException e) {
             Toast.makeText(this, "Error adding password: " + e.getMessage(), Toast.LENGTH_SHORT).show();
         }
     }
-
+    
     /**
      * Delete a password file
      */
@@ -326,18 +413,12 @@ public class PasswordManagerActivity extends AppCompatActivity {
         builder.setMessage("Are you sure you want to delete " + fileName + "?");
         
         builder.setPositiveButton("Delete", (dialog, which) -> {
-            try {
-                File passwordsDir = new File(getFilesDir(), PASSWORDS_FOLDER);
-                File passwordFile = new File(passwordsDir, fileName);
-                
-                if (passwordFile.delete()) {
-                    Toast.makeText(this, "File deleted: " + fileName, Toast.LENGTH_SHORT).show();
-                    loadPasswordFiles();
-                } else {
-                    Toast.makeText(this, "Error deleting file", Toast.LENGTH_SHORT).show();
-                }
-            } catch (Exception e) {
-                Toast.makeText(this, "Error deleting file: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+            File passwordFile = findPasswordFile(fileName);
+            if (passwordFile != null && passwordFile.delete()) {
+                Toast.makeText(this, "File deleted: " + fileName, Toast.LENGTH_SHORT).show();
+                loadPasswordFiles(); // Refresh the list
+            } else {
+                Toast.makeText(this, "Error deleting file: " + fileName, Toast.LENGTH_SHORT).show();
             }
         });
         

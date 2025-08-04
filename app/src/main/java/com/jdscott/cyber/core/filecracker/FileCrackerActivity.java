@@ -84,7 +84,7 @@ public class FileCrackerActivity extends AppCompatActivity {
 
     // File handling
     private Uri selectedFileUri;
-    private String selectedFilePath;
+    private String selectedFileName;
     private File selectedFile;
     private String selectedWordlistPath;
     private File selectedWordlistFile;
@@ -102,33 +102,10 @@ public class FileCrackerActivity extends AppCompatActivity {
         new ActivityResultContracts.StartActivityForResult(),
         result -> {
             if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                selectedFileUri = result.getData().getData();
-                if (selectedFileUri != null) {
-                    try {
-                        // Get the file name from the URI
-                        String fileName = getFileNameFromUri(selectedFileUri);
-                        selectedFileText.setText("Selected: " + fileName);
-                        selectedFileText.setVisibility(View.VISIBLE);
-                        updateCrackButtonState();
-                        statusText.setText("Encrypted file selected successfully");
-                        
-                        // Test if we can actually read the file
-                        InputStream testStream = getContentResolver().openInputStream(selectedFileUri);
-                        if (testStream != null) {
-                            testStream.close();
-                            statusText.setText("Encrypted file selected and accessible");
-                        } else {
-                            statusText.setText("Warning: File may not be accessible");
-                        }
-                    } catch (Exception e) {
-                        statusText.setText("Error reading file: " + e.getMessage());
-                        Toast.makeText(this, "Error accessing file: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                } else {
-                    statusText.setText("No encrypted file selected");
-                }
+                handleEncryptedFileSelection(result.getData().getData());
             } else {
                 statusText.setText("File selection cancelled");
+                statusText.setVisibility(View.VISIBLE);
             }
         }
     );
@@ -309,6 +286,14 @@ public class FileCrackerActivity extends AppCompatActivity {
                         Toast.LENGTH_LONG).show();
                 });
             }
+            
+            @Override
+            public void onProgressUpdate(String message) {
+                runOnUiThread(() -> {
+                    statusText.setText(message);
+                    statusText.setVisibility(View.VISIBLE);
+                });
+            }
         });
     }
 
@@ -337,23 +322,128 @@ public class FileCrackerActivity extends AppCompatActivity {
     }
 
     /**
-     * Open system file picker for encrypted file selection
+     * Open file picker for encrypted file selection
      */
     private void openEncryptedFilePicker() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("*/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        encryptedFilePickerLauncher.launch(Intent.createChooser(intent, "Select encrypted file"));
+        try {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("*/*");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            encryptedFilePickerLauncher.launch(intent);
+        } catch (Exception e) {
+            Log.e("FileCracker", "Error opening file picker: " + e.getMessage());
+            Toast.makeText(this, "Error opening file picker: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
     }
-
+    
     /**
-     * Open system file picker for wordlist selection
+     * Open file picker for wordlist selection
      */
     private void openWordlistPicker() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("text/plain");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        wordlistPickerLauncher.launch(Intent.createChooser(intent, "Select wordlist file"));
+        try {
+            Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
+            intent.setType("text/plain");
+            intent.addCategory(Intent.CATEGORY_OPENABLE);
+            wordlistPickerLauncher.launch(intent);
+        } catch (Exception e) {
+            Log.e("FileCracker", "Error opening wordlist picker: " + e.getMessage());
+            Toast.makeText(this, "Error opening wordlist picker: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+    
+    /**
+     * Handle encrypted file selection result
+     */
+    private void handleEncryptedFileSelection(Uri uri) {
+        if (uri != null) {
+            selectedFileUri = uri;
+            selectedFileName = getFileNameFromUri(uri);
+            
+            if (selectedFileName != null) {
+                // Show file options dialog
+                showFileOptionsDialog(selectedFileName);
+            } else {
+                statusText.setText("Could not determine file name");
+                statusText.setVisibility(View.VISIBLE);
+            }
+        } else {
+            statusText.setText("No file selected");
+            statusText.setVisibility(View.VISIBLE);
+        }
+    }
+    
+    /**
+     * Show options dialog for selected encrypted file
+     */
+    private void showFileOptionsDialog(String fileName) {
+        AlertDialog.Builder builder = new AlertDialog.Builder(this);
+        builder.setTitle("Encrypted File: " + fileName);
+        builder.setMessage("What would you like to do with this file?");
+        
+        builder.setPositiveButton("Use for Cracking", (dialog, which) -> {
+            selectedFileText.setText("Selected: " + fileName);
+            selectedFileText.setVisibility(View.VISIBLE);
+            updateCrackButtonState();
+            statusText.setText("File selected for password cracking");
+            statusText.setVisibility(View.VISIBLE);
+        });
+        
+        builder.setNegativeButton("Cancel", (dialog, which) -> {
+            selectedFileUri = null;
+            selectedFileName = null;
+            selectedFileText.setVisibility(View.GONE);
+            updateCrackButtonState();
+            statusText.setText("File selection cancelled");
+            statusText.setVisibility(View.VISIBLE);
+        });
+        
+        builder.setNeutralButton("View File Info", (dialog, which) -> {
+            showFileInfoDialog(fileName);
+        });
+        
+        builder.show();
+    }
+    
+    /**
+     * Show file information dialog
+     */
+    private void showFileInfoDialog(String fileName) {
+        try {
+            File file = new File(getExternalFilesDir(null), fileName);
+            long fileSize = file.length();
+            String filePath = file.getAbsolutePath();
+            
+            AlertDialog.Builder builder = new AlertDialog.Builder(this);
+            builder.setTitle("File Information");
+            builder.setMessage("Name: " + fileName + "\n" +
+                "Size: " + formatFileSize(fileSize) + "\n" +
+                "Path: " + filePath + "\n" +
+                "Type: Encrypted File");
+            
+            builder.setPositiveButton("Use for Cracking", (dialog, which) -> {
+                selectedFileText.setText("Selected: " + fileName);
+                selectedFileText.setVisibility(View.VISIBLE);
+                updateCrackButtonState();
+                statusText.setText("File selected for password cracking");
+                statusText.setVisibility(View.VISIBLE);
+            });
+            
+            builder.setNegativeButton("Cancel", null);
+            builder.show();
+            
+        } catch (Exception e) {
+            Toast.makeText(this, "Error reading file info: " + e.getMessage(), Toast.LENGTH_SHORT).show();
+        }
+    }
+    
+    /**
+     * Format file size in human readable format
+     */
+    private String formatFileSize(long size) {
+        if (size < 1024) return size + " B";
+        int exp = (int) (Math.log(size) / Math.log(1024));
+        String pre = "KMGTPE".charAt(exp-1) + "";
+        return String.format("%.1f %sB", size / Math.pow(1024, exp), pre);
     }
 
     /**

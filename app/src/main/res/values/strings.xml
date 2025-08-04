@@ -7,6 +7,7 @@
     <string name="select_file_section">Select File</string>
     <string name="select_file">Choose File</string>
     <string name="password_section">Password</string>
+    <string name="password">Password</string>
     <string name="enter_password">Enter password (min 8 characters)</string>
     <string name="password_requirements">Password must be at least 8 characters long</string>
     <string name="encrypt_file">Encrypt</string>

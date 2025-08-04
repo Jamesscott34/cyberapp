@@ -524,4 +524,207 @@ public class CryptoUtils {
         // IV size + original size + GCM tag size
         return IV_SIZE + originalFileSize + (GCM_TAG_LENGTH / 8);
     }
+
+    /**
+     * Encrypt a file in application-compatible mode (maintains file structure)
+     * This creates a password-protected file that applications can recognize
+     * 
+     * @param inputStream input stream to encrypt
+     * @param outputFile output file to write encrypted data
+     * @param password password to derive the encryption key
+     * @throws Exception if encryption fails
+     */
+    public static void encryptStreamAppCompatible(InputStream inputStream, File outputFile, String password) throws Exception {
+        // Validate inputs
+        if (inputStream == null) {
+            throw new IllegalArgumentException("Input stream cannot be null");
+        }
+        
+        if (outputFile == null) {
+            throw new IllegalArgumentException("Output file cannot be null");
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            throw new IllegalArgumentException("Password cannot be null or empty");
+        }
+
+        // Create parent directories if they don't exist
+        File parentDir = outputFile.getParentFile();
+        if (parentDir != null && !parentDir.exists()) {
+            if (!parentDir.mkdirs()) {
+                throw new IOException("Failed to create output directory: " + parentDir.getAbsolutePath());
+            }
+        }
+
+        // Generate encryption key from password
+        SecretKey secretKey = deriveKeyFromPassword(password);
+        
+        // Generate random IV
+        byte[] iv = generateRandomIV();
+        
+        // Initialize cipher
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+        cipher.init(Cipher.ENCRYPT_MODE, secretKey, gcmSpec);
+        
+        // For application-compatible mode, we'll add a header that applications can recognize
+        // but the actual content will be encrypted
+        try (FileOutputStream fos = new FileOutputStream(outputFile)) {
+            // Write a custom header that indicates this is a password-protected file
+            String header = "CYBER_TOOLKIT_PROTECTED_FILE";
+            fos.write(header.getBytes(StandardCharsets.UTF_8));
+            fos.write(iv);
+            
+            // Create cipher output stream
+            CipherOutputStream cos = new CipherOutputStream(fos, cipher);
+            
+            // Copy data from input stream to cipher output stream
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int bytesRead;
+            while ((bytesRead = inputStream.read(buffer)) != -1) {
+                cos.write(buffer, 0, bytesRead);
+            }
+            
+            cos.close(); // Important: Close the cipher output stream to finalize encryption
+        }
+        
+        inputStream.close();
+    }
+    
+    /**
+     * Decrypt a file in application-compatible mode
+     * 
+     * @param inputStream input stream of the encrypted file
+     * @param outputFile output file to write decrypted data
+     * @param password password to derive the decryption key
+     * @throws Exception if decryption fails
+     */
+    public static void decryptStreamAppCompatible(InputStream inputStream, File outputFile, String password) throws Exception {
+        // Validate inputs
+        if (inputStream == null) {
+            throw new IllegalArgumentException("Input stream cannot be null");
+        }
+        
+        if (outputFile == null) {
+            throw new IllegalArgumentException("Output file cannot be null");
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            throw new IllegalArgumentException("Password cannot be null or empty");
+        }
+
+        // Create parent directories if they don't exist
+        File parentDir = outputFile.getParentFile();
+        if (parentDir != null && !parentDir.exists()) {
+            if (!parentDir.mkdirs()) {
+                throw new IOException("Failed to create output directory: " + parentDir.getAbsolutePath());
+            }
+        }
+
+        // Generate decryption key from password
+        SecretKey secretKey = deriveKeyFromPassword(password);
+
+        // Read header and IV
+        byte[] headerBytes = new byte[28]; // "CYBER_TOOLKIT_PROTECTED_FILE" length
+        int headerRead = inputStream.read(headerBytes);
+        if (headerRead != 28) {
+            throw new IllegalArgumentException("Invalid protected file format - cannot read header");
+        }
+        
+        String header = new String(headerBytes, StandardCharsets.UTF_8);
+        if (!header.equals("CYBER_TOOLKIT_PROTECTED_FILE")) {
+            throw new IllegalArgumentException("Invalid protected file format - incorrect header");
+        }
+
+        // Read IV from the file
+        byte[] iv = new byte[IV_SIZE];
+        int bytesRead = inputStream.read(iv);
+        if (bytesRead != IV_SIZE) {
+            throw new IllegalArgumentException("Invalid protected file format - cannot read IV");
+        }
+
+        // Initialize cipher for decryption
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec);
+
+        // Decrypt file content
+        try (FileOutputStream fos = new FileOutputStream(outputFile)) {
+            // Create cipher input stream
+            CipherInputStream cis = new CipherInputStream(inputStream, cipher);
+            
+            // Copy data from cipher input stream to output file
+            byte[] buffer = new byte[BUFFER_SIZE];
+            while ((bytesRead = cis.read(buffer)) != -1) {
+                fos.write(buffer, 0, bytesRead);
+            }
+        }
+    }
+    
+    /**
+     * Test if a password can decrypt an application-compatible file
+     * 
+     * @param inputStream input stream of the protected file
+     * @param password password to test
+     * @return true if the password is correct, false otherwise
+     * @throws Exception if there's an error reading the file
+     */
+    public static boolean testPasswordAppCompatible(InputStream inputStream, String password) throws Exception {
+        // Validate inputs
+        if (inputStream == null) {
+            throw new IllegalArgumentException("Input stream cannot be null");
+        }
+        
+        if (password == null || password.trim().isEmpty()) {
+            throw new IllegalArgumentException("Password cannot be null or empty");
+        }
+
+        // Generate decryption key from password
+        SecretKey secretKey = deriveKeyFromPassword(password);
+
+        // Read header
+        byte[] headerBytes = new byte[28];
+        int headerRead = inputStream.read(headerBytes);
+        if (headerRead != 28) {
+            return false;
+        }
+        
+        String header = new String(headerBytes, StandardCharsets.UTF_8);
+        if (!header.equals("CYBER_TOOLKIT_PROTECTED_FILE")) {
+            return false;
+        }
+
+        // Read IV
+        byte[] iv = new byte[IV_SIZE];
+        int bytesRead = inputStream.read(iv);
+        if (bytesRead != IV_SIZE) {
+            return false;
+        }
+
+        // Initialize cipher for decryption
+        Cipher cipher = Cipher.getInstance(TRANSFORMATION);
+        GCMParameterSpec gcmSpec = new GCMParameterSpec(GCM_TAG_LENGTH, iv);
+        cipher.init(Cipher.DECRYPT_MODE, secretKey, gcmSpec);
+
+        // Try to decrypt a small portion to test the password
+        try (CipherInputStream cis = new CipherInputStream(inputStream, cipher)) {
+            byte[] buffer = new byte[BUFFER_SIZE];
+            int totalBytesRead = 0;
+            
+            // Read a small amount to test if decryption works
+            while ((bytesRead = cis.read(buffer)) != -1) {
+                totalBytesRead += bytesRead;
+                // If we can read at least some data, the password is likely correct
+                if (totalBytesRead > 0) {
+                    return true;
+                }
+            }
+            
+            // If we get here, the password was correct but the file was empty
+            return true;
+        } catch (Exception e) {
+            // If decryption fails, the password is incorrect
+            return false;
+        }
+    }
 } 

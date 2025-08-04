@@ -6,10 +6,12 @@ import com.jdscott.cyber.core.fileencryptor.CryptoUtils;
 
 import java.io.BufferedReader;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.FileReader;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.util.concurrent.atomic.AtomicBoolean;
 
@@ -76,6 +78,13 @@ public class CrackerEngine {
          * @param error the error message
          */
         void onError(String error);
+
+        /**
+         * Called to update progress during password cracking
+         * 
+         * @param message the progress message
+         */
+        void onProgressUpdate(String message);
     }
 
     /**
@@ -257,6 +266,127 @@ public class CrackerEngine {
 
         } finally {
             reader.close();
+        }
+    }
+
+    /**
+     * Attempt to crack the password for an encrypted file
+     * 
+     * @param filePath path to the encrypted file
+     * @param wordlistPath path to the wordlist file
+     * @param progressCallback callback for progress updates
+     * @return the cracked password, or null if not found
+     * @throws Exception if cracking fails
+     */
+    public String crackPassword(String filePath, String wordlistPath, ProgressCallback progressCallback) throws Exception {
+        File encryptedFile = new File(filePath);
+        if (!encryptedFile.exists()) {
+            throw new IllegalArgumentException("Encrypted file does not exist: " + filePath);
+        }
+        
+        File wordlistFile = new File(wordlistPath);
+        if (!wordlistFile.exists()) {
+            throw new IllegalArgumentException("Wordlist file does not exist: " + wordlistPath);
+        }
+        
+        // Determine encryption mode by checking file header
+        boolean isAppCompatible = isApplicationCompatibleFile(filePath);
+        
+        if (progressCallback != null) {
+            progressCallback.onProgressUpdate("Starting password crack...\n" +
+                "File: " + encryptedFile.getName() + "\n" +
+                "Mode: " + (isAppCompatible ? "Application-Compatible" : "Strong Encryption") + "\n" +
+                "Wordlist: " + wordlistFile.getName());
+        }
+        
+        int totalPasswords = countLinesInFile(wordlistPath);
+        int currentPassword = 0;
+        
+        try (BufferedReader reader = new BufferedReader(new FileReader(wordlistPath))) {
+            String password;
+            while ((password = reader.readLine()) != null) {
+                currentPassword++;
+                
+                // Skip empty lines
+                if (password.trim().isEmpty()) {
+                    continue;
+                }
+                
+                // Update progress
+                if (progressCallback != null && currentPassword % 100 == 0) {
+                    int progress = (currentPassword * 100) / totalPasswords;
+                    progressCallback.onProgressUpdate("Testing password " + currentPassword + 
+                        " of " + totalPasswords + " (" + progress + "%)\n" +
+                        "Current: " + password);
+                }
+                
+                // Test the password
+                boolean passwordCorrect = false;
+                try (InputStream inputStream = new FileInputStream(encryptedFile)) {
+                    if (isAppCompatible) {
+                        passwordCorrect = CryptoUtils.testPasswordAppCompatible(inputStream, password);
+                    } else {
+                        passwordCorrect = CryptoUtils.testPassword(inputStream, password);
+                    }
+                } catch (Exception e) {
+                    // Password test failed, continue to next password
+                    continue;
+                }
+                
+                if (passwordCorrect) {
+                    if (progressCallback != null) {
+                        progressCallback.onProgressUpdate("Password found!\n" +
+                            "Password: " + password + "\n" +
+                            "Attempts: " + currentPassword + " of " + totalPasswords);
+                    }
+                    return password;
+                }
+            }
+        }
+        
+        if (progressCallback != null) {
+            progressCallback.onProgressUpdate("Password not found in wordlist.\n" +
+                "Tested " + currentPassword + " passwords.");
+        }
+        
+        return null;
+    }
+    
+    /**
+     * Count the number of lines in a file
+     * 
+     * @param filePath path to the file to count lines in
+     * @return the number of lines in the file
+     * @throws IOException if there's an error reading the file
+     */
+    private int countLinesInFile(String filePath) throws IOException {
+        int lineCount = 0;
+        try (BufferedReader reader = new BufferedReader(new FileReader(filePath))) {
+            while (reader.readLine() != null) {
+                lineCount++;
+            }
+        }
+        return lineCount;
+    }
+    
+    /**
+     * Check if a file is in application-compatible mode
+     * 
+     * @param filePath path to the file to check
+     * @return true if the file is application-compatible, false otherwise
+     */
+    private boolean isApplicationCompatibleFile(String filePath) {
+        try (FileInputStream fis = new FileInputStream(filePath)) {
+            byte[] headerBytes = new byte[28]; // "CYBER_TOOLKIT_PROTECTED_FILE" length
+            int bytesRead = fis.read(headerBytes);
+            if (bytesRead != 28) {
+                return false;
+            }
+            
+            String header = new String(headerBytes, StandardCharsets.UTF_8);
+            return header.equals("CYBER_TOOLKIT_PROTECTED_FILE");
+        } catch (Exception e) {
+            return false;
         }
     }
 

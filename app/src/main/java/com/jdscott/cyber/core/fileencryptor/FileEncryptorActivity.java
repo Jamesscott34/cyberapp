@@ -15,6 +15,7 @@ import android.widget.EditText;
 import android.widget.ProgressBar;
 import android.widget.TextView;
 import android.widget.Toast;
+import android.widget.Spinner;
 
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
@@ -35,6 +36,10 @@ import java.security.NoSuchAlgorithmException;
 import javax.crypto.BadPaddingException;
 import javax.crypto.IllegalBlockSizeException;
 import javax.crypto.NoSuchPaddingException;
+
+import java.util.ArrayList;
+import java.util.List;
+import android.widget.ArrayAdapter;
 
 /**
  * FileEncryptorActivity - Main activity for the File Encryptor module
@@ -63,69 +68,31 @@ public class FileEncryptorActivity extends AppCompatActivity {
     private TextView selectedFileText;
     private TextView statusText;
     private ProgressBar progressBar;
-
-    // File handling
+    private Spinner encryptionModeSpinner;
+    
+    // File selection
     private Uri selectedFileUri;
-    private String selectedFilePath;
-    private File selectedFile;
-
-    // Activity result launcher for file selection
-    private final ActivityResultLauncher<Intent> filePickerLauncher = registerForActivityResult(
-        new ActivityResultContracts.StartActivityForResult(),
-        result -> {
-            if (result.getResultCode() == Activity.RESULT_OK && result.getData() != null) {
-                selectedFileUri = result.getData().getData();
-                if (selectedFileUri != null) {
-                    try {
-                        // Get the file name from the URI
-                        String fileName = getFileNameFromUri(selectedFileUri);
-                        selectedFileText.setText("Selected: " + fileName);
-                        selectedFileText.setVisibility(View.VISIBLE);
-                        encryptButton.setEnabled(true);
-                        statusText.setText("File selected successfully");
-                        
-                        // Test if we can actually read the file
-                        InputStream testStream = getContentResolver().openInputStream(selectedFileUri);
-                        if (testStream != null) {
-                            testStream.close();
-                            statusText.setText("File selected and accessible");
-                        } else {
-                            statusText.setText("Warning: File may not be accessible");
-                        }
-                    } catch (Exception e) {
-                        statusText.setText("Error reading file: " + e.getMessage());
-                        Toast.makeText(this, "Error accessing file: " + e.getMessage(), Toast.LENGTH_LONG).show();
-                    }
-                } else {
-                    statusText.setText("No file selected");
-                }
-            } else {
-                statusText.setText("File selection cancelled");
-            }
-        }
-    );
-
+    private String selectedFileName;
+    
+    // File picker launcher
+    private ActivityResultLauncher<String> filePickerLauncher;
+    
     // Permission launcher for storage access
-    private final ActivityResultLauncher<String> permissionLauncher = registerForActivityResult(
-        new ActivityResultContracts.RequestPermission(),
-        isGranted -> {
-            if (isGranted) {
-                openFilePicker();
-            } else {
-                Toast.makeText(this, "Storage permission required to select files", Toast.LENGTH_LONG).show();
-            }
-        }
-    );
-
+    private ActivityResultLauncher<String> permissionLauncher;
+    
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         setContentView(R.layout.activity_file_encryptor);
         
+        // Initialize UI components
         initializeViews();
         setupClickListeners();
+        setupSpinners();
+        setupFilePickerLauncher();
+        setupPermissionLauncher();
         
-        // Log current permission status for debugging
+        // Log permission status for debugging
         logPermissionStatus();
     }
 
@@ -144,9 +111,9 @@ public class FileEncryptorActivity extends AppCompatActivity {
             android.util.Log.d("FileEncryptor", "Android 10 or below detected");
         }
     }
-
+    
     /**
-     * Initialize all UI components and set initial states
+     * Initialize UI components
      */
     private void initializeViews() {
         passwordInput = findViewById(R.id.password_input);
@@ -155,23 +122,100 @@ public class FileEncryptorActivity extends AppCompatActivity {
         selectedFileText = findViewById(R.id.selected_file_text);
         statusText = findViewById(R.id.status_text);
         progressBar = findViewById(R.id.progress_bar);
-
+        encryptionModeSpinner = findViewById(R.id.encryption_mode_spinner);
+        
         // Set initial button states
         encryptButton.setEnabled(false);
+        selectedFileText.setVisibility(View.GONE);
+        statusText.setVisibility(View.GONE);
         progressBar.setVisibility(View.GONE);
     }
-
+    
     /**
-     * Setup click listeners for all interactive elements
+     * Setup click listeners for buttons
      */
     private void setupClickListeners() {
         selectFileButton.setOnClickListener(v -> checkPermissionAndSelectFile());
-        
         encryptButton.setOnClickListener(v -> {
             if (validateInputs()) {
                 performEncryption();
             }
         });
+    }
+    
+    /**
+     * Setup spinners for encryption mode selection
+     */
+    private void setupSpinners() {
+        // Encryption mode spinner
+        List<String> encryptionModes = new ArrayList<>();
+        encryptionModes.add("Strong Encryption (AES-256)");
+        encryptionModes.add("Application-Compatible");
+        
+        ArrayAdapter<String> modeAdapter = new ArrayAdapter<>(this, 
+            android.R.layout.simple_spinner_item, encryptionModes);
+        modeAdapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        encryptionModeSpinner.setAdapter(modeAdapter);
+    }
+    
+    /**
+     * Setup file picker launcher
+     */
+    private void setupFilePickerLauncher() {
+        filePickerLauncher = registerForActivityResult(
+            new ActivityResultContracts.GetContent(),
+            uri -> {
+                if (uri != null) {
+                    selectedFileUri = uri;
+                    selectedFileName = getFileNameFromUri(uri);
+                    
+                    if (selectedFileName != null) {
+                        selectedFileText.setText("Selected: " + selectedFileName);
+                        selectedFileText.setVisibility(View.VISIBLE);
+                        encryptButton.setEnabled(true);
+                        statusText.setText("File selected successfully");
+                        statusText.setVisibility(View.VISIBLE);
+                        
+                        // Test file accessibility
+                        try {
+                            InputStream testStream = getContentResolver().openInputStream(selectedFileUri);
+                            if (testStream != null) {
+                                testStream.close();
+                                statusText.setText("File selected and accessible");
+                            } else {
+                                statusText.setText("Warning: File may not be accessible");
+                            }
+                        } catch (Exception e) {
+                            statusText.setText("Error reading file: " + e.getMessage());
+                            Toast.makeText(this, "Error accessing file: " + e.getMessage(), Toast.LENGTH_LONG).show();
+                        }
+                    } else {
+                        statusText.setText("Could not determine file name");
+                        selectedFileText.setVisibility(View.GONE);
+                        encryptButton.setEnabled(false);
+                    }
+                } else {
+                    statusText.setText("No file selected");
+                    statusText.setVisibility(View.VISIBLE);
+                }
+            }
+        );
+    }
+
+    /**
+     * Setup permission launcher
+     */
+    private void setupPermissionLauncher() {
+        permissionLauncher = registerForActivityResult(
+            new ActivityResultContracts.RequestPermission(),
+            isGranted -> {
+                if (isGranted) {
+                    openFilePicker();
+                } else {
+                    Toast.makeText(this, "Storage permission required to select files", Toast.LENGTH_LONG).show();
+                }
+            }
+        );
     }
 
     /**
@@ -190,10 +234,7 @@ public class FileEncryptorActivity extends AppCompatActivity {
      * Open system file picker for file selection
      */
     private void openFilePicker() {
-        Intent intent = new Intent(Intent.ACTION_GET_CONTENT);
-        intent.setType("*/*");
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        filePickerLauncher.launch(Intent.createChooser(intent, "Select a file"));
+        filePickerLauncher.launch("*/*");
     }
 
     /**
@@ -252,6 +293,7 @@ public class FileEncryptorActivity extends AppCompatActivity {
      */
     private void performEncryption() {
         String password = passwordInput.getText().toString().trim();
+        String encryptionMode = encryptionModeSpinner.getSelectedItem().toString();
         
         // Show progress
         setProgressState(true, "Encrypting file...");
@@ -273,19 +315,34 @@ public class FileEncryptorActivity extends AppCompatActivity {
                 }
                 File outputFile = new File(outputDir, fileName);
                 
-                // Encrypt the file
-                CryptoUtils.encryptStream(inputStream, outputFile, password);
-                
-                // Verify the encrypted file
-                if (CryptoUtils.verifyEncryptedFile(outputFile.getAbsolutePath())) {
+                // Choose encryption method based on selected mode
+                if (encryptionMode.equals("Application-Compatible")) {
+                    // Use application-compatible encryption
+                    CryptoUtils.encryptStreamAppCompatible(inputStream, outputFile, password);
+                    
                     runOnUiThread(() -> {
-                        setProgressState(false, "Encryption completed successfully!");
+                        setProgressState(false, "File password-protected successfully!");
                         Toast.makeText(FileEncryptorActivity.this, 
-                            "File encrypted and password protected: " + fileName, 
+                            "File password-protected: " + fileName + "\n" +
+                            "Applications will prompt for password when opened", 
                             Toast.LENGTH_LONG).show();
                     });
                 } else {
-                    throw new IOException("File encryption verification failed");
+                    // Use strong encryption (original method)
+                    CryptoUtils.encryptStream(inputStream, outputFile, password);
+                    
+                    // Verify the encrypted file
+                    if (CryptoUtils.verifyEncryptedFile(outputFile.getAbsolutePath())) {
+                        runOnUiThread(() -> {
+                            setProgressState(false, "Encryption completed successfully!");
+                            Toast.makeText(FileEncryptorActivity.this, 
+                                "File encrypted and password protected: " + fileName + "\n" +
+                                "File cannot be opened by regular applications", 
+                                Toast.LENGTH_LONG).show();
+                        });
+                    } else {
+                        throw new IOException("File encryption verification failed");
+                    }
                 }
                 
             } catch (Exception e) {
